@@ -149,7 +149,7 @@ fn report(rows: &[Row]) -> Result<(), Error> {
 }
 
 fn execute(args: &Args) -> Result<(), Error> {
-    let a = Recall::default();
+    let a = Recall::all_entries();
     let replay = NetReplay {
         budget: args.budget,
         rehearsal: args.rehearsal,
