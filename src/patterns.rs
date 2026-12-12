@@ -109,7 +109,7 @@ pub struct PatternNet {
 pub struct Surprise {
     /// Rate of a context that is never surprised.
     pub lo: f64,
-    /// Samples the running surprise averages over.
+    /// Sleeps the running surprise averages over.
     pub tau: f64,
 }
 
@@ -187,6 +187,8 @@ pub struct Patterns {
     /// (starts at 1: a new context learns at full rate).
     surprise: Option<(Surprise, f64)>,
     surprised: [[f64; AGES]; STATES],
+    /// This sleep's summed surprise and sample count per context.
+    sleep_error: [[(f64, u32); AGES]; STATES],
 }
 
 /// How much rarer outcome `k` is than an even share of `seen`: between 1
@@ -238,6 +240,7 @@ impl Patterns {
             rare: None,
             surprise: None,
             surprised: [[1.0; AGES]; STATES],
+            sleep_error: [[(0.0, 0); AGES]; STATES],
         }
     }
 
@@ -256,6 +259,28 @@ impl Patterns {
             rare: net.rare,
             surprise: net.surprise.map(|s| (s, net.rate)),
             ..Self::new(rate, min)
+        }
+    }
+
+    /// Ends a sleep: each context taught in it moves its running surprise
+    /// toward the sleep's mean surprise, by 1 / `tau` (D197: tau counts
+    /// sleeps, since a sleep teaches in one batch). Does nothing if the
+    /// rate is fixed.
+    pub fn end_sleep(&mut self) {
+        let Some((rule, _)) = self.surprise else {
+            return;
+        };
+        let pairs = self
+            .surprised
+            .iter_mut()
+            .flatten()
+            .zip(self.sleep_error.iter_mut().flatten());
+        for (s, (sum, n)) in pairs {
+            if *n > 0 {
+                *s += (*sum / f64::from(*n) - *s) / rule.tau.max(1.0);
+            }
+            *sum = 0.0;
+            *n = 0;
         }
     }
 
@@ -305,7 +330,9 @@ impl Patterns {
                         let s = &mut self.surprised[state][group];
                         let seen_p = as_belief(&net.predict(&features(last, age)))[kind(sensed)];
                         let w = rule.weight(rate, *s);
-                        *s += (1.0 - seen_p - *s) / rule.tau.max(1.0);
+                        let (sum, n) = &mut self.sleep_error[state][group];
+                        *sum += 1.0 - seen_p;
+                        *n += 1;
                         weight * w
                     }
                 };
@@ -462,12 +489,16 @@ mod tests {
                 ..net(64, 0.2)
             },
         );
-        for _ in 0..600 {
-            p.learn(Last::Ate, 40, None, Cell::Food);
-        }
-        for _ in 0..burst {
-            p.learn(Last::Ate, 40, None, Cell::Empty);
-        }
+        let mut sleeps = |p: &mut Patterns, seen: Cell, samples: usize| {
+            for i in 0..samples {
+                p.learn(Last::Ate, 40, None, seen);
+                if i % 20 == 19 {
+                    p.end_sleep();
+                }
+            }
+        };
+        sleeps(&mut p, Cell::Food, 2000);
+        sleeps(&mut p, Cell::Empty, burst);
         p.predict(Last::Ate, 40, None)
             .map_or(0.0, |b| b[kind(Cell::Food)])
     }
@@ -478,7 +509,7 @@ mod tests {
             lo: 0.01,
             tau: 100.0,
         });
-        let (fixed, steady) = (after_burst(None, 10), after_burst(rule, 10));
+        let (fixed, steady) = (after_burst(None, 3), after_burst(rule, 3));
         assert!(steady > fixed + 0.1, "fixed {fixed}, surprise {steady}");
         assert!(after_burst(rule, 400) < 0.3, "never lets go");
     }

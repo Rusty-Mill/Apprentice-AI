@@ -147,3 +147,36 @@ a world change, not noise; it is kept here as a row, not as the mark.
 **Status:** tuned only, marks 3 and 4 not run (1 and 2 came first, D199).
 Nothing judged, no fresh seeds spent, off by default. Q42's judging-block ask
 need not be answered until a setting passes 1 and 2 on the tuning seeds.
+
+### Second try: surprise folded once per sleep (D197)
+
+Same rule, but the running surprise moves once per sleep, toward that
+sleep's mean surprise by 1/`tau`, so `tau` counts sleeps (`Patterns::end_sleep`,
+called after the sleep's teaching). Marks unchanged. Spent seeds 101–110,
+medians, main as merged 2026-12-12 (off re-run: 47 / 44 steps, burst 0.242).
+Not the full grid: lo in {0.01, 0.03, 0.05}, tau in {5, 15} (6 of 9, tau 2
+skipped).
+
+| lo / tau | unlearn 3k | 9k | 30-step burst drop | 200-step drop |
+|---|---|---|---|---|
+| off | 47 | 44 | 0.242 | 0.816 |
+| 0.01 / 5 | 68 | 94 | 0.000 | 0.833 |
+| 0.01 / 15 | 66 | 86 | 0.000 | 0.758 |
+| 0.03 / 5 | 57 | 86 | 0.000 | 0.740 |
+| 0.03 / 15 | 66 | 80 | 0.030 | 0.799 |
+| 0.05 / 5 | 60 | 65 | 0.148 | 0.850 |
+
+- **Resistance now shows.** A 30-step burst leaves belief untouched at
+  lo ≤ 0.03 (drop 0.000–0.030 vs 0.242), and the 200-step change is still
+  unlearned in under 100 steps.
+- **Stubbornness grows with upbringing** at lo ≤ 0.03: 57–68 steps after
+  3,000 raised, 80–94 after 9,000, against 47 and 44 off. That is the human
+  pattern the card asked for.
+- **Mark 1 is still missed** on these seeds: +21% to +45% at 3,000 raised
+  (bar +25%) and +48% to +114% at 9,000. Only 0.03 / 5 at 3,000 raised and
+  0.05 / 5 are near it. Ten seeds, medians; no interval yet.
+- **Reading:** the rule trades adaptation for resistance, in the direction
+  wanted but too steeply at 9,000 steps raised. Candidate fix, not run: cap
+  how low the rate can go with age (`lo` rising with samples), or lo ≈ 0.05
+  with tau 5, the nearest to the bar. Marks 3 and 4 still not run; nothing
+  judged, off by default, 4901–5100 unspent (D200).
