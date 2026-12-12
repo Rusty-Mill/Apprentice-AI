@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# The judging run for this branch's PR. Add the `judge` label to the PR to
-# run it once on GitHub (long runs go there), in SHARDS parallel jobs of the
-# seed block; `report.sh` then reads all shards together. Output: the
-# `judge-N` artifacts (stdout plus runs/shard-N/) and the `report` artifact.
-#
-# Card #1722 flip (Nano "Both" 2026-12-12, D201-D202): Recall::default (network
-# replay on) against Recall::all_entries, judged once on fresh seeds
-# 5301-5500 in 8 shards of 25. Marks pinned in docs/net-fix.
+# The judging run for this branch's PR. It fails closed: it needs BLOCK, the
+# first seed of a 200-seed block Nano has allocated; the label-only workflow
+# sets none, so a label or retry cannot spend a block (Nano's review of #107).
+# History: 5101-5300 (#104, stopped, spent) and 5301-5500 (#107 run
+# 49014800507, spent, D202) must never be used again.
 set -euo pipefail
+: "${BLOCK:?no seed block is allocated (D203)}"
 SHARD="${SHARD:?SHARD (0-7) is set by the workflow}"
-FROM=$((5301 + 25 * SHARD))
+FROM=$((BLOCK + 25 * SHARD))
 cargo build --release --bin net_fix
 mkdir -p "runs/shard-$SHARD"
 ./target/release/net_fix --seeds "$FROM-$((FROM + 24))" \

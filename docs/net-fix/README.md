@@ -82,12 +82,25 @@ now see the new default; their recorded results stand as history. Five golden
 hashes and three unit fixtures that mean "learn every entry" were re-pinned
 (`Recall::all_entries()`).
 
-## Judging
+## Judging (done once; 5301-5500 spent)
 
-F (`Recall::default`) against A (`Recall::all_entries()`), marks above,
-fresh seeds **5301-5500** (not allocated by any open PR, checked 2026-12-12),
-8 shards of 25, `judge` label, judged once. A pass is measurement, not
-permission; a miss means fix the piece (D151), not drop it.
+F (`Recall::default`) against A (`Recall::all_entries()`), marks above, 200 seeds
+5301-5500, GitHub run 49014800507 (8 shards, one report). The judge scripts
+now fail closed (they need an allocated `BLOCK`), so no label or retry can
+re-spend it. 5101-5300 (stopped, #104) and 5301-5500 are spent.
 
-Earlier: a judge run on 5101-5300 (PR #104) was stopped and unread; that block
-overlaps #103's run, is spent and not fresh.
+| Mark | Result | Verdict |
+|---|---|---|
+| 1. taught (bush) <= -50% | -52% [-52%, -51%] | met |
+| 2. bush sleeps <= +10% | +15% [+10%, +20%] | unclear |
+| 3. barren sleeps <= +10% | +8% [+1%, +15%] | unclear |
+| 4. home wrong@100 raw upper <= +0.25 | -0.065 [-0.149, +0.019] | met |
+
+Reported: bush meals -1% [-1%, -1%], barren meals +1% [-0%, +1%], barren false
+hopes 3.2 -> 4.3 (+8% [-9%, +28%]), raised sleeps +10% [+7%, +12%].
+
+Reading: the work saving and the home limit hold; sleeps drift up by about a
+tenth, not the collapse seen before the fix (bush +41%). A pass is
+measurement, not permission (D151); marks 2 and 3 are not met, so the piece
+gets fixed forward (not dropped); the default-flip review is separate from
+judging authorization.
