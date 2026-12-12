@@ -4,7 +4,7 @@
 # seed block; `report.sh` then reads all shards together. Output: the
 # `judge-N` artifacts (stdout plus runs/shard-N/) and the `report` artifact.
 #
-# Card #1722 flip (Nano "Both" 2026-12-12, D195-D197): Recall::default (network
+# Card #1722 flip (Nano "Both" 2026-12-12, D201-D202): Recall::default (network
 # replay on) against Recall::all_entries, judged once on fresh seeds
 # 5301-5500 in 8 shards of 25. Marks pinned in docs/net-fix.
 set -euo pipefail
