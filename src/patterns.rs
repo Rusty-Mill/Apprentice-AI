@@ -489,7 +489,7 @@ mod tests {
                 ..net(64, 0.2)
             },
         );
-        let mut sleeps = |p: &mut Patterns, seen: Cell, samples: usize| {
+        let sleeps = |p: &mut Patterns, seen: Cell, samples: usize| {
             for i in 0..samples {
                 p.learn(Last::Ate, 40, None, seen);
                 if i % 20 == 19 {
