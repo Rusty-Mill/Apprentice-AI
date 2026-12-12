@@ -112,6 +112,10 @@ pub struct Recall {
     /// network budget split between changes and non-changes in the day's
     /// proportions.
     pub fair_mix: bool,
+    /// With a network budget, each of today's samples taught stands for the
+    /// ones left out of its group and learns that many times harder, up to
+    /// this cap; `None` teaches them at the plain rate.
+    pub net_boost: Option<f64>,
     /// Weights squares that never change more when judging a map's fit
     /// (card #511, D166); `None` weighs every square alike.
     pub landmarks: Option<Landmarks>,
@@ -222,8 +226,11 @@ impl std::fmt::Debug for Traffic {
     }
 }
 
-impl Default for Recall {
-    fn default() -> Self {
+impl Recall {
+    /// Every other setting as today, with the network learning every diary
+    /// entry (as before the fix, docs/net-fix): the reference arm.
+    #[must_use]
+    pub fn all_entries() -> Self {
         Self {
             consolidation: 0.2,
             decay: 2e-4,
@@ -241,9 +248,33 @@ impl Default for Recall {
             replay_budget: None,
             net_replay: None,
             fair_mix: false,
+            net_boost: None,
             landmarks: None,
             completion: None,
         }
+    }
+
+    /// The network-replay fix (docs/net-fix), tuned on seeds 101-110: a fair
+    /// budget of 200 entries after 64 rehearsed, each taught sample
+    /// learning at most 1.25 times as hard for the ones left out. The one
+    /// canonical treatment; `Recall::default()` is this configuration.
+    #[must_use]
+    pub fn fixed_net() -> Self {
+        Self {
+            net_replay: Some(NetReplay {
+                budget: 200,
+                rehearsal: 64,
+            }),
+            fair_mix: true,
+            net_boost: Some(1.25),
+            ..Self::all_entries()
+        }
+    }
+}
+
+impl Default for Recall {
+    fn default() -> Self {
+        Self::fixed_net()
     }
 }
 
@@ -325,11 +356,30 @@ fn chosen_fairly(diary: &[Sighting], budget: Option<usize>) -> Vec<bool> {
     pick
 }
 
+/// How hard each of `diary`'s entries taught, if picked, should learn: the
+/// number of entries it stands for (its group's size over the group's
+/// picks), at most `cap`. Groups are changes and non-changes when `fair`,
+/// else the whole diary.
+fn boosts(diary: &[Sighting], pick: &[bool], fair: bool, cap: f64) -> Vec<f64> {
+    let group = |e: &Sighting| fair && changed(e);
+    let count = |g: bool, only_picked: bool| {
+        (0..diary.len())
+            .filter(|&i| group(&diary[i]) == g && (pick[i] || !only_picked))
+            .count() as f64
+    };
+    let weight = |g: bool| (count(g, false) / count(g, true).max(1.0)).clamp(1.0, cap.max(1.0));
+    let (moved, still) = (weight(true), weight(false));
+    diary
+        .iter()
+        .map(|e| if group(e) { moved } else { still })
+        .collect()
+}
+
 /// Interleaves `groups` evenly through one sequence: item `j` of a group of
 /// `n` sits at `(j + 0.5) / n`, ties in group order. Each group keeps its
 /// own order.
-fn spread(groups: Vec<Vec<Sample>>) -> Vec<Sample> {
-    let mut placed: Vec<(f64, usize, Sample)> = groups
+fn spread<T>(groups: Vec<Vec<T>>) -> Vec<T> {
+    let mut placed: Vec<(f64, usize, T)> = groups
         .into_iter()
         .enumerate()
         .flat_map(|(g, items)| {
@@ -752,8 +802,9 @@ impl Memory {
         self.owed = (0.0, self.t);
     }
 
-    fn teach(&mut self, (last, age, said, sensed): Sample) {
-        self.patterns.learn(last, age, said, sensed);
+    fn teach(&mut self, (last, age, said, sensed): Sample, weight: f64) {
+        self.patterns
+            .learn_weighted(last, age, said, sensed, weight);
         self.traffic.taught += 1;
     }
 
@@ -776,26 +827,30 @@ impl Memory {
         } else {
             chosen(&today, budget)
         };
-        let taught: Vec<Sample> = today
+        let boost = match (replay, self.recall.net_boost) {
+            (Some(_), Some(cap)) => boosts(&today, &pick, self.recall.fair_mix, cap),
+            _ => vec![1.0; today.len()],
+        };
+        let taught: Vec<(Sample, f64)> = today
             .iter()
-            .zip(&pick)
-            .filter(|(_, c)| **c)
-            .filter_map(|(e, _)| sample(e))
+            .zip(pick.iter().zip(&boost))
+            .filter(|(_, (c, _))| **c)
+            .filter_map(|(e, (_, &w))| sample(e).map(|s| (s, w)))
             .collect();
-        let mut groups: Vec<Vec<Sample>> = self
+        let mut groups: Vec<Vec<(Sample, f64)>> = self
             .tally
             .iter()
-            .map(|&((c, _), n)| vec![c; n as usize])
+            .map(|&((c, _), n)| vec![(c, 1.0); n as usize])
             .collect();
-        groups.push(rehearsed);
+        groups.push(rehearsed.into_iter().map(|s| (s, 1.0)).collect());
         groups.push(taught);
         let order = if self.recall.fair_mix {
             spread(groups)
         } else {
             groups.concat()
         };
-        for s in order {
-            self.teach(s);
+        for (s, w) in order {
+            self.teach(s, w);
         }
         if replay.is_some() {
             for s in today.iter().step_by(KEEP_EVERY).filter_map(sample) {
@@ -1277,7 +1332,7 @@ mod tests {
             Recall {
                 capacity: 1_000,
                 patterns,
-                ..Recall::default()
+                ..Recall::all_entries()
             },
         )
     }
@@ -1529,7 +1584,7 @@ mod tests {
 
     #[test]
     fn spread_interleaves_groups_evenly_keeping_their_order() {
-        let s = |n: u64| (Last::Ate, n, None, Cell::Empty);
+        let s = |n: u64| (Last::Ate, n, None::<Said>, Cell::Empty);
         let order = spread(vec![vec![s(1), s(2)], vec![], vec![s(3), s(4), s(5), s(6)]]);
         let ages: Vec<u64> = order.iter().map(|x| x.1).collect();
         assert_eq!(ages, [3, 1, 4, 5, 2, 6]);
@@ -1552,6 +1607,51 @@ mod tests {
         assert_eq!(chosen_fairly(&diary, Some(2)), [true, true, false, false]);
         assert_eq!(chosen_fairly(&diary, Some(3)), [true, true, true, false]);
         assert_eq!(chosen_fairly(&diary, None), [true; 4]);
+    }
+
+    #[test]
+    fn the_default_is_the_fixed_treatment_and_the_reference_changes_only_replay() {
+        let (reference, fixed) = (Recall::all_entries(), Recall::fixed_net());
+        assert_eq!(Recall::default(), fixed);
+        assert_eq!(reference.net_replay, None);
+        assert!(!reference.fair_mix);
+        assert_eq!(reference.net_boost, None);
+        assert_eq!(
+            fixed.net_replay,
+            Some(NetReplay {
+                budget: 200,
+                rehearsal: 64
+            })
+        );
+        assert!(fixed.fair_mix);
+        assert_eq!(fixed.net_boost, Some(1.25));
+        // Nothing else differs between the two.
+        let same = Recall {
+            net_replay: None,
+            fair_mix: false,
+            net_boost: None,
+            ..fixed
+        };
+        assert_eq!(same, reference);
+    }
+
+    #[test]
+    fn a_boost_stands_in_for_the_entries_left_out_up_to_its_cap() {
+        let entry = |x: i32, seen: Cell| {
+            let at = Pos { x, y: 0 };
+            (at, seen, Some((Last::Ate, 40, None)), 0.5)
+        };
+        // Two changes (food seen after eaten) and four non-changes; of four
+        // taught, one change stands for two and three non-changes for four.
+        let mut diary = vec![entry(0, Cell::Food), entry(1, Cell::Food)];
+        diary.extend((2..6).map(|x| entry(x, Cell::Empty)));
+        let pick = chosen_fairly(&diary, Some(4));
+        let third = 4.0 / 3.0;
+        let fair = boosts(&diary, &pick, true, 8.0);
+        assert_eq!(fair, [2.0, 2.0, third, third, third, third]);
+        assert_eq!(boosts(&diary, &pick, true, 1.5)[0], 1.5);
+        assert_eq!(boosts(&diary, &pick, false, 8.0), [1.5; 6]);
+        assert_eq!(boosts(&diary, &pick, true, 0.5)[0], 1.0, "never below 1");
     }
 
     #[test]
