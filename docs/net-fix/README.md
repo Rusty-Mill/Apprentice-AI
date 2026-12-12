@@ -84,23 +84,30 @@ hashes and three unit fixtures that mean "learn every entry" were re-pinned
 
 ## Judging (done once; 5301-5500 spent)
 
-F (`Recall::default`) against A (`Recall::all_entries()`), marks above, 200 seeds
-5301-5500, GitHub run 49014800507 (8 shards, one report). The judge scripts
-now fail closed (they need an allocated `BLOCK`), so no label or retry can
-re-spend it. 5101-5300 (stopped, #104) and 5301-5500 are spent.
+Treatment F (`Recall::fixed_net()`, which `Recall::default()` now equals; one
+canonical configuration) against reference A (`Recall::all_entries()`), marks
+above, 200 seeds 5301-5500.
+
+**Receipt (do not rerun):** GitHub run 49014800507, checked out at commit
+`042c92391df2898d1cf5426cee0e1568400122d3`, where the judge script hardcodes
+5301-5500; 8 shards and one report. Rerunning that run would reuse its
+original SHA and ref and so spend the block again: **it must not be rerun.**
+The receipt stays as it is. The `BLOCK` guard in `.github/judge` protects only
+new label-triggered runs on later revisions; it does not stop a rerun of the
+historical run. 5101-5300 (stopped, #104) and 5301-5500 are spent.
 
 | Mark | Result | Verdict |
 |---|---|---|
-| 1. taught (bush) <= -50% | -52% [-52%, -51%] | met |
-| 2. bush sleeps <= +10% | +15% [+10%, +20%] | unclear |
-| 3. barren sleeps <= +10% | +8% [+1%, +15%] | unclear |
+| 1. patterns taught (bush) <= -50% | -52% [-52%, -51%] | met |
+| 2. bush sleeps <= +10% | +15% [+10%, +20%] | unclear (not established) |
+| 3. barren sleeps <= +10% | +8% [+1%, +15%] | unclear (not established) |
 | 4. home wrong@100 raw upper <= +0.25 | -0.065 [-0.149, +0.019] | met |
 
-Reported: bush meals -1% [-1%, -1%], barren meals +1% [-0%, +1%], barren false
-hopes 3.2 -> 4.3 (+8% [-9%, +28%]), raised sleeps +10% [+7%, +12%].
+Met: the taught-pattern and home marks. Not established: the bush and barren
+sleep marks. Reported: bush meals -1% [-1%, -1%], barren meals +1% [-0%, +1%],
+barren false hopes 3.2 -> 4.3 (+8% [-9%, +28%]), raised sleeps +10% [+7%, +12%].
 
-Reading: the work saving and the home limit hold; sleeps drift up by about a
-tenth, not the collapse seen before the fix (bush +41%). A pass is
-measurement, not permission (D151); marks 2 and 3 are not met, so the piece
-gets fixed forward (not dropped); the default-flip review is separate from
-judging authorization.
+Reading: sleeps drift up by about a tenth, not the +41% seen before the fix.
+These results are historical evidence, separate from merge approval; the
+flip's review is separate from judging authorization. The sleep marks being
+unclear means the piece is fixed forward (D151), not dropped.

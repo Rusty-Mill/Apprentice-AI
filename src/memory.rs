@@ -227,21 +227,10 @@ impl std::fmt::Debug for Traffic {
 }
 
 impl Recall {
-    /// Today's default with the network learning every diary entry, as
-    /// before the fix (docs/net-fix): the reference arm for judging.
+    /// Every other setting as today, with the network learning every diary
+    /// entry (as before the fix, docs/net-fix): the reference arm.
     #[must_use]
     pub fn all_entries() -> Self {
-        Self {
-            net_replay: None,
-            fair_mix: false,
-            net_boost: None,
-            ..Self::default()
-        }
-    }
-}
-
-impl Default for Recall {
-    fn default() -> Self {
         Self {
             consolidation: 0.2,
             decay: 2e-4,
@@ -257,15 +246,35 @@ impl Default for Recall {
             gate: None,
             pattern_net: Some(PatternNet::default()),
             replay_budget: None,
+            net_replay: None,
+            fair_mix: false,
+            net_boost: None,
+            landmarks: None,
+            completion: None,
+        }
+    }
+
+    /// The network-replay fix (docs/net-fix), tuned on seeds 101-110: a fair
+    /// budget of 200 entries after 64 rehearsed, each taught sample
+    /// learning at most 1.25 times as hard for the ones left out. The one
+    /// canonical treatment; `Recall::default()` is this configuration.
+    #[must_use]
+    pub fn fixed_net() -> Self {
+        Self {
             net_replay: Some(NetReplay {
                 budget: 200,
                 rehearsal: 64,
             }),
             fair_mix: true,
             net_boost: Some(1.25),
-            landmarks: None,
-            completion: None,
+            ..Self::all_entries()
         }
+    }
+}
+
+impl Default for Recall {
+    fn default() -> Self {
+        Self::fixed_net()
     }
 }
 
@@ -1598,6 +1607,32 @@ mod tests {
         assert_eq!(chosen_fairly(&diary, Some(2)), [true, true, false, false]);
         assert_eq!(chosen_fairly(&diary, Some(3)), [true, true, true, false]);
         assert_eq!(chosen_fairly(&diary, None), [true; 4]);
+    }
+
+    #[test]
+    fn the_default_is_the_fixed_treatment_and_the_reference_changes_only_replay() {
+        let (reference, fixed) = (Recall::all_entries(), Recall::fixed_net());
+        assert_eq!(Recall::default(), fixed);
+        assert_eq!(reference.net_replay, None);
+        assert!(!reference.fair_mix);
+        assert_eq!(reference.net_boost, None);
+        assert_eq!(
+            fixed.net_replay,
+            Some(NetReplay {
+                budget: 200,
+                rehearsal: 64
+            })
+        );
+        assert!(fixed.fair_mix);
+        assert_eq!(fixed.net_boost, Some(1.25));
+        // Nothing else differs between the two.
+        let same = Recall {
+            net_replay: None,
+            fair_mix: false,
+            net_boost: None,
+            ..fixed
+        };
+        assert_eq!(same, reference);
     }
 
     #[test]
