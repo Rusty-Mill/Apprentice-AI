@@ -17,7 +17,7 @@ use apprentice::world::Cell;
 
 const USAGE: &str = "\
 usage: hippo_prior [--long] [--seeds N] [--from SEED | --list A,B-C]
-                   [--weight W] [--floor C] [--out DIR] | --merge DIR
+                   [--weight W] [--floor C] [--out DIR] | --merge DIR --block B
 
 Lives each seed twice (N today's belief, P clone forecast as prior for unseen
 squares), writes DIR/hippo_prior.csv (default runs/hippo_prior) and prints
@@ -36,6 +36,8 @@ struct Args {
     out: PathBuf,
     long: bool,
     merge: Option<PathBuf>,
+    /// First seed of the 200-seed block a merge must cover exactly.
+    block: Option<u64>,
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
@@ -45,6 +47,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         floor: 0.0,
     };
     let (mut out, mut long, mut merge) = (PathBuf::from("runs/hippo_prior"), false, None);
+    let mut block = None;
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         if flag == "--long" {
@@ -61,6 +64,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--floor" => prior.floor = value.parse().map_err(|_| bad())?,
             "--out" => out = PathBuf::from(value),
             "--merge" => merge = Some(PathBuf::from(value)),
+            "--block" => block = Some(value.parse().map_err(|_| bad())?),
             _ => return Err(format!("unknown flag: {flag}")),
         }
     }
@@ -74,6 +78,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         out,
         long,
         merge,
+        block,
     })
 }
 
@@ -305,6 +310,22 @@ fn read(text: &str, rows: &mut Vec<Row>, cols: &mut Vec<String>) -> Result<(), S
     Ok(())
 }
 
+/// A merged table must hold exactly seeds `block..block + 200`: a partial or
+/// wrong-block shard set never reports a verdict.
+fn exact_block(rows: &[Row], block: u64) -> Result<(), Error> {
+    let got: Vec<u64> = rows.iter().map(|r| r.0).collect();
+    let want: Vec<u64> = (block..block + 200).collect();
+    if got == want {
+        return Ok(());
+    }
+    Err(format!(
+        "merged seeds are not exactly {block}..{} ({} found)",
+        block + 199,
+        got.len()
+    )
+    .into())
+}
+
 fn merge(dir: &Path) -> Result<(Vec<String>, Vec<Row>), Error> {
     let mut shards: Vec<PathBuf> = fs::read_dir(dir)?
         .filter_map(Result::ok)
@@ -476,7 +497,11 @@ fn carry_mark(rows: &[Row], cols: &[String]) -> Result<(), Error> {
 
 fn execute(args: &Args) -> Result<(), Error> {
     if let Some(dir) = &args.merge {
+        let block = args
+            .block
+            .ok_or("--merge needs --block (the first seed of the block)")?;
         let (cols, rows) = merge(dir)?;
+        exact_block(&rows, block)?;
         return report(&cols, &rows);
     }
     let rows = run(args)?;
@@ -517,6 +542,15 @@ fn savings_verdict(raw_p_minus_n: &Interval) -> Verdict {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_merge_must_cover_the_exact_block() {
+        let row = |s: u64| -> Row { (s, [vec![1.0], vec![2.0]]) };
+        let full: Vec<Row> = (10..210).map(row).collect();
+        assert!(exact_block(&full, 10).is_ok());
+        assert!(exact_block(&full, 11).is_err(), "wrong block");
+        assert!(exact_block(&full[..199], 10).is_err(), "partial");
+    }
 
     #[test]
     fn a_csv_reads_back_and_refuses_a_repeated_seed() {
