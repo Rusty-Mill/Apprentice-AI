@@ -45,7 +45,7 @@ a new bush world, from a second upbringing a new barren world, and the
 home test. Four settings per seed, all with the patterns network (today's
 default):
 
-- **A**: today's default: gate off, whole diary replayed.
+- **A**: the runtime default with the map budget off: gate off, whole diary replayed into the map (map only; the network settings stay as the default, D204).
 - **B**: gate off, replay budget.
 - **C**: gate on, whole diary replayed.
 - **D**: gate on, replay budget.
