@@ -130,7 +130,7 @@ naps 55.3, 55.5, 6.4, 6.0.
 
 The gate stays off. The budget was left off here because nothing needed the
 saving; it is on by default once PR #102 merges (D157, D189; waits on Nano's direct
-OK). Measurement waits on a fresh seed block, unallocated (5101-5300 is spent by #103); see
+OK). Measurement waits on a fresh seed block, unallocated (5101-5300 and 5301-5500 are spent); see
 § Measurement after the flip below. With `replay_budget: None` in `Recall::default()` the
 earlier outputs and golden hashes come back.
 

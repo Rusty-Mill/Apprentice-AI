@@ -149,11 +149,7 @@ fn report(rows: &[Row]) -> Result<(), Error> {
 }
 
 fn execute(args: &Args) -> Result<(), Error> {
-    // Arm A replays everything, so it says so: the default has a budget (D157).
-    let a = Recall {
-        replay_budget: None,
-        ..Recall::default()
-    };
+    let a = Recall::all_entries();
     let replay = NetReplay {
         budget: args.budget,
         rehearsal: args.rehearsal,

@@ -14,8 +14,7 @@ Audit of `main` at 70d6156 (code defaults read from `Recall::default`,
 
 ## Already on
 Revisit 1/128 (D72), patterns network (D5), neuromod gain `Modulation::TUNED`
-(D82), felt-taught mushroom `Graft::FELT` (D94), 24 routes in `Table::today()`,
-map replay budget `Recall::REPLAY_BUDGET` = 144 (D157, D189: PR #102, waits on Nano's direct OK; no seed block allocated (5101-5300 spent by #103)).
+(D82), felt-taught mushroom `Graft::FELT` (D94), 24 routes in `Table::today()`.
 
 ## Off by default
 
@@ -24,7 +23,8 @@ map replay budget `Recall::REPLAY_BUDGET` = 144 (D157, D189: PR #102, waits on N
 | Active-memory gate (`Recall::gate`) | Not yet | Re-judged and missed (D73): no-regressions mark failed. Diary −88%, barren sleeps halve, home test −17% wrong. Harm: false hopes with network patterns (1.7 → 19.6). | None. Needs one (fair mix is the lead). |
 | Completion-net prior (`Recall::completion`) | Not yet | Built off by default (card #1189, D161-D163); tuned on spent 101-110, judging waits on Nano's seed OK (Q36). See docs/network § Prior. | Judge once on 4301-4500, then a flip PR. |
 | Fair mix (`Recall::fair_mix`) | Not yet | Removes false hopes, but bush sleeps rise (PR #24). | None. Needs one: keep the fair order, recover bush sleeps. |
-| Network replay (`net_replay`) | No | Missed the pinned marks (docs/sleep-net): bush sleeps +41% [+29%, +54%] (+48% [+36%, +60%] with the map budget), barren false hopes +1,986% (+1,358%). Barren sleeps −52%. | None. Needs one: keep the sleep saving, recover bush sleeps (fair mix is the lead). |
+| Map replay budget (`replay_budget`) | On once PR #102 merges (runtime default only, D204) | Replays −73%, nothing lost (PR #23); judged under old rules. Merge and a fresh seed block wait on Nano's direct OK (D189); 5101-5300 and 5301-5500 are spent. | None. A miss means fix forward (D151). |
+| Network replay (`net_replay`) | On from the #1722 flip PR (#107); judged, marks 2 and 3 not met, fix forward (fix merged in PR #104; D201, D203) | Missed the pinned marks (docs/sleep-net): bush sleeps +41% [+29%, +54%] (+48% [+36%, +60%] with the map budget), barren false hopes +1,986% (+1,358%). Barren sleeps −52%. | Fix built in PR #104 (`Recall::net_boost`, `fixed_net()`, D191), marks pinned in docs/net-fix/README.md (D192). Flip is its own PR (D1, D201); judged once on seeds 5301-5500 (spent, run 49014800507), marks in docs/net-fix/README.md (D202, D203): taught -52% met; bush sleeps +15% [+10%, +20%] unclear; barren sleeps +8% [+1%, +15%] unclear; home wrong@100 -0.065 [-0.149, +0.019] met; reported bush meals -1%, barren meals +1%, barren false hopes 3.2 to 4.3 (+8%), raised sleeps +10%. Marks 2 and 3 not met: fix forward, never drop (D151). Merging the flip PR is a separate review from judging authorization (D1). Run 49014800507 (SHA 042c92391df2898d1cf5426cee0e1568400122d3) is never rerun: a rerun reuses its SHA and ref. The fail-closed BLOCK guard covers only new label-triggered runs on corrected revisions. `Recall::fixed_net()` is the canonical treatment, equal to `Recall::default()`; `all_entries()` is the reference. Bush and barren sleep marks not established. |
 | Stiffness (`hold_stiffness`) | Not in the grid apprentice | All 3 marks met (D34), but it exists only in the facing and retention harness. | #1165 (forgetting with clones), #1185 (clones in grid) |
 | Clone learner (hold a fact, #633) | No | Not in the grid apprentice yet. #633 met with main's learner on 4101–4300 (D156); walls marks open. | #1185, #1164 |
 | Look merging (merge 0.5) | No | Code never merged: PR #84 closed unmerged (D154). Judged met on 3301–3500, but the longer life carried it (D152). | #1184 |

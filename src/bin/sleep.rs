@@ -237,7 +237,8 @@ fn execute(args: &Args) -> Result<(), Error> {
         println!("sleep merged: {} seeds from {}", rows.len(), dir.display());
         return report(&rows);
     }
-    // Arm A replays everything, so it says so: the default has a budget (D157).
+    // Arm A replays the whole diary into the map (map only: the network arms
+    // stay as the runtime default), so it says so: the default has a budget.
     let a = Recall {
         replay_budget: None,
         ..Recall::default()

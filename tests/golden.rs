@@ -4,12 +4,15 @@
 //! every byte of these unchanged. A hash is of the `Debug` text, which prints
 //! floats exactly, so any change in behaviour shows.
 //!
+//! Re-pinned for the net_replay flip (card #1722): every golden but experiment.
+//!
+//! Re-pinned again for the map replay budget flip (D157, D189, PR #102): the
+//! same six; with `replay_budget: None` in `Recall::default()` the net_replay
+//! hashes come back (checked).
+//!
 //! Re-pinned once for D94 (felt-taught mushroom on by default); with
 //! `Graft::FELT` off in `Apprentice::with_model` and `Setting::from` the
 //! hashes before it come back.
-//!
-//! Re-pinned again for D157 (replay budget on by default); with
-//! `replay_budget: None` in `Recall::default()` the D94 hashes come back.
 
 use apprentice::adaptation::{self, Change};
 use apprentice::agent::Agent;
@@ -56,7 +59,7 @@ fn whole_life_with_home_test() {
     check(
         "life",
         life::life(Recall::default(), SEED),
-        0x5a85_b492_8456_dda3,
+        0x1698_3f39_aaf6_cf9e,
     );
 }
 
@@ -69,12 +72,12 @@ fn adaptation(change: Change, want: u64) {
 
 #[test]
 fn adaptation_walls_move() {
-    adaptation(Change::Walls, 0x51b1_4da2_f0cf_7c0b);
+    adaptation(Change::Walls, 0xa357_c8e1_2f6b_57d9);
 }
 
 #[test]
 fn adaptation_food_moves() {
-    adaptation(Change::Food, 0xee94_f762_3861_96d3);
+    adaptation(Change::Food, 0x9fb6_2ef7_ccd3_4456);
 }
 
 #[test]
@@ -87,7 +90,7 @@ fn relearn_a_b_a() {
     check(
         "relearn",
         relearn::run(&setup, &mut learner()),
-        0x2df7_86dc_ef0b_774e,
+        0x21cb_c620_e6ab_088c,
     );
 }
 
@@ -101,7 +104,7 @@ fn lessons_course() {
     check(
         "lessons",
         lessons::study(&mut learner(), &course, SEED),
-        0xa2fc_a430_e844_637a,
+        0x8fc4_8341_c798_535e,
     );
 }
 
@@ -123,7 +126,7 @@ fn mentor_speaks_and_is_heard() {
         log.push((sim.pos(), step.outcome));
     });
     run_agent(&mut sim, &mut mind, &mut [&mut mentor], 600, &mut watch);
-    check("mentor", (log, mind.place()), 0xcd26_207f_5f5d_999b);
+    check("mentor", (log, mind.place()), 0xa049_b67a_356b_34f5);
 }
 
 /// A fixed reflex agent while a world model watches, episode by episode.
