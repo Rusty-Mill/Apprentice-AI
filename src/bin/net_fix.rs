@@ -1,5 +1,5 @@
-//! Network-replay fix (docs/net-fix). Lives each seed as A (today's default:
-//! the network learns every entry) and F (`Recall::fixed_net`), writes a CSV;
+//! Network-replay fix (docs/net-fix). Lives each seed as A (`Recall::all_entries`: the network
+//! learns every entry) and F (`Recall::default`, network replay on), writes a CSV;
 //! `--merge DIR` reads every `DIR/*/net_fix.csv` and prints the pinned marks.
 
 use std::fs;
@@ -34,7 +34,7 @@ type Row = (u64, Vec<f64>, Vec<f64>);
 type Half = (u64, Option<Vec<f64>>, Option<Vec<f64>>);
 
 fn live(seeds: &[u64]) -> Result<Vec<Row>, Error> {
-    let rows = lives_under(seeds, &[Recall::default(), Recall::fixed_net()])?;
+    let rows = lives_under(seeds, &[Recall::all_entries(), Recall::default()])?;
     let take = |l: &Life| MEASURES.iter().map(|m| m.1(l)).collect();
     Ok(rows
         .iter()

@@ -23,7 +23,7 @@ entries lost nothing at home and halved barren sleeps, but raised bush sleeps
 each taught sample of a group (changes, non-changes) learns `group size /
 group taught` times as hard (importance weighting), at most the cap, and
 never below 1. Rehearsed samples and confirmations keep the plain rate.
-`Recall::fixed_net()` is the tuned setting: budget 200, rehearsal 64,
+The tuned setting (now `Recall::default`; `Recall::all_entries()` is the old behaviour): budget 200, rehearsal 64,
 `fair_mix` on, `net_boost` 1.25.
 
 ## Tuning (spent seeds 101-110 only; means, A = today's default)
@@ -72,11 +72,22 @@ on those seeds), `--merge DIR` reads shard CSVs.
 metrics, a known arm, and exactly the planned seeds each with one A and one F
 (tested on synthetic fixtures only).
 
-## Status
+## Flip (own PR, D1)
 
-Not judged. A judge run was started on 5101-5300 and stopped (Nano's review
-comment on PR #104): that block overlaps the completed #103 judge run
-48911427287, so it is **not fresh**, and it has no verified approval. Shards
-0, 1, 3, 5, 6, 7 had finished and shards 2 and 4 were cancelled; no result was
-read or used, none will be re-run, and the block is treated as spent. The judge
-scripts and label were removed from this PR. A new block needs Nano's OK.
+`Recall::default` now has network replay on: budget 200, rehearsal 64,
+`fair_mix`, `net_boost` 1.25. Nano OK'd the flip, a fresh seed block and a new
+branch ("Both", 2026-12-12). Bins from earlier slices (`sleep_net`,
+`fair_mix`, ...) whose "A: today's default" arm meant network-learns-everything
+now see the new default; their recorded results stand as history. Five golden
+hashes and three unit fixtures that mean "learn every entry" were re-pinned
+(`Recall::all_entries()`).
+
+## Judging
+
+F (`Recall::default`) against A (`Recall::all_entries()`), marks above,
+fresh seeds **5301-5500** (not allocated by any open PR, checked 2026-12-12),
+8 shards of 25, `judge` label, judged once. A pass is measurement, not
+permission; a miss means fix the piece (D151), not drop it.
+
+Earlier: a judge run on 5101-5300 (PR #104) was stopped and unread; that block
+overlaps #103's run, is spent and not fresh.

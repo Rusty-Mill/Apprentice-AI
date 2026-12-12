@@ -227,18 +227,14 @@ impl std::fmt::Debug for Traffic {
 }
 
 impl Recall {
-    /// The network-replay fix (docs/net-fix), tuned on seeds 101-110: a fair
-    /// budget of 200 entries after 64 rehearsed, each sample taught 1.25
-    /// times as hard at most for the ones left out.
+    /// Today's default with the network learning every diary entry, as
+    /// before the fix (docs/net-fix): the reference arm for judging.
     #[must_use]
-    pub fn fixed_net() -> Self {
+    pub fn all_entries() -> Self {
         Self {
-            net_replay: Some(NetReplay {
-                budget: 200,
-                rehearsal: 64,
-            }),
-            fair_mix: true,
-            net_boost: Some(1.25),
+            net_replay: None,
+            fair_mix: false,
+            net_boost: None,
             ..Self::default()
         }
     }
@@ -261,9 +257,12 @@ impl Default for Recall {
             gate: None,
             pattern_net: Some(PatternNet::default()),
             replay_budget: None,
-            net_replay: None,
-            fair_mix: false,
-            net_boost: None,
+            net_replay: Some(NetReplay {
+                budget: 200,
+                rehearsal: 64,
+            }),
+            fair_mix: true,
+            net_boost: Some(1.25),
             landmarks: None,
             completion: None,
         }
@@ -1324,7 +1323,7 @@ mod tests {
             Recall {
                 capacity: 1_000,
                 patterns,
-                ..Recall::default()
+                ..Recall::all_entries()
             },
         )
     }
