@@ -2,8 +2,11 @@
 
 Status: **world built, off by default; baseline read on spent seeds; nothing
 judged, no fresh seeds spent** (next fresh 4701+, none reserved here). The
-walls-first gate was waived by Nano (D197, "Waive the wall"); walls are still
-not marked learned (D160). The apprentice does **not read warmth yet**: that is
+walls-first gate was waived for the build step only (D204, from Nano's
+project-thread message "Waive the wall", not independently authenticated
+outside the thread); the gate is not closed, walls are still not marked
+learned (D160), and judging, fresh seeds, default flips and merging need his
+separate OK. The apprentice does **not read warmth yet**: that is
 the follow-up card (a learner wired to the warmth sense), judged against
 today's apprentice with the rules below.
 

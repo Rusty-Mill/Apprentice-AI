@@ -10,7 +10,29 @@ use apprentice::life::{self, Setting};
 use apprentice::memory::Recall;
 
 const USAGE: &str =
-    "usage: fire [--world contained|spreading] [--steps N] [--seeds N] [--from SEED]";
+    "usage: fire [--world contained|spreading] [--steps N] [--seeds N] [--from SEED]
+
+Spent seeds only: the whole range must lie in 101..=110 (the tuning block).
+Anything else, and zero seeds or steps, is refused before any life is lived.";
+
+/// The spent tuning seeds this reading may use (D204, docs/fire).
+const SPENT: std::ops::RangeInclusive<u64> = 101..=110;
+
+/// Refuses a request outside the spent block, or empty, before any run.
+fn check(from: u64, count: u64, steps: usize) -> Result<(), String> {
+    if count == 0 || steps == 0 {
+        return Err("seeds and steps must be at least 1".into());
+    }
+    let last = from.checked_add(count - 1).ok_or("seed range overflows")?;
+    if !SPENT.contains(&from) || !SPENT.contains(&last) {
+        return Err(format!(
+            "seeds {from}..={last} are not all spent ({}..={})",
+            SPENT.start(),
+            SPENT.end()
+        ));
+    }
+    Ok(())
+}
 
 #[derive(Default, Clone, Copy)]
 struct Row {
@@ -70,7 +92,8 @@ fn live(config: apprentice::sim::Config, seed: u64, steps: usize) -> Result<Row,
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (mut world, mut steps, mut count, mut from) = ("contained".to_string(), 4_000, 10, 101);
+    let (mut world, mut steps, mut count, mut from) =
+        ("contained".to_string(), 4_000_usize, 10_u64, 101_u64);
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let Some(value) = it.next() else {
@@ -91,6 +114,10 @@ fn main() -> ExitCode {
             eprintln!("bad {flag}: {value}\n{USAGE}");
             return ExitCode::from(2);
         }
+    }
+    if let Err(e) = check(from, count, steps) {
+        eprintln!("fire: {e}\n{USAGE}");
+        return ExitCode::from(2);
     }
     let config = match world.as_str() {
         "contained" => life::fire(),
@@ -127,4 +154,21 @@ fn main() -> ExitCode {
         mean(|r| r.day)
     );
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check;
+
+    #[test]
+    fn only_the_spent_block_and_nonempty_runs_pass() {
+        assert!(check(101, 10, 4_000).is_ok());
+        assert!(check(105, 1, 1).is_ok());
+        assert!(check(101, 11, 4_000).is_err(), "runs past 110");
+        assert!(check(100, 2, 4_000).is_err(), "starts before 101");
+        assert!(check(4_701, 1, 4_000).is_err(), "a fresh seed");
+        assert!(check(101, 0, 4_000).is_err(), "no seeds");
+        assert!(check(101, 1, 0).is_err(), "no steps");
+        assert!(check(u64::MAX, 2, 1).is_err(), "overflow");
+    }
 }

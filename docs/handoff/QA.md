@@ -60,7 +60,7 @@ Harvest pack: starts empty. The expert adds a question here only when one was ac
 - Q: Which seeds may #444 tune on, and is a default flip its own PR? — A: Spent 101–110 (smoke 101–102); fresh 4301+ only with Nano's OK in a later judging card. The flip is its own PR with his OK (D1, D151). D165.
 - Q: Which D/Q numbers were free? — A: main holds D160 and Q34; open PR #90 holds D157, D158 and Q35; so D164, D165 and Q37 (checked 2026-12-09).
 ## Card #443 fire lesson gate (2026-12-10)
-- Q: Does #443's gate (basics mastered, surprise floor on food/walls/hazards) hold, and may fire plumbing be built anyway? — A: No, walls are not learned (D160) and seasons shows no seasonal rule (D149); fire was not picked by D127. Stop at docs/fire/README.md with pinned marks, no code. D173, Q38 (waive?).
+- Q: Does #443's gate (basics mastered, surprise floor on food/walls/hazards) hold, and may fire plumbing be built anyway? — A: No, walls are not learned (D160) and seasons shows no seasonal rule (D149); fire was not picked by D127. Stop at docs/fire/README.md with pinned marks, no code. D173, Q38 (waive?; answered for the build step only, D204).
 - Q: Which numbers were free? — A: D173 used; next D174 and Q39. Only open PR is #90 (D157, D158, Q35).
 
 ## Card #1722 net_replay fix (2026-12-12)
@@ -69,6 +69,6 @@ Harvest pack: starts empty. The expert adds a question here only when one was ac
 - Q: Does a pass flip the default? - A: No. It is measurement, not permission (D151); the flip is its own PR after #104 merges (D194, D1), and it waits on a judged result on a Nano-OK'd block.
 
 ## Card #443 fire as built (2026-12-12)
-- Q: Which D/Q numbers were free? - A: main holds D194; PR #97 (c6jpli) holds D197-D200 and Q42, hippo-flip D195-D196; so D201 and Q43. Note: D197 is now held twice (this branch's fire waiver and PR #97's #513 design), so whichever merges second must renumber its row and cites (checked 2026-12-12).
-- Q: Does the built fire world change anything by default? - A: No. `Config.fire` is `None`, off is byte-identical, no fire state serialized (D201, D30).
-- Q: Which learner reads warmth? - A: Open, Q43; interim an extra input to the existing world model.
+- Q: Which D/Q numbers were free? - A: main holds D194; PR #97 (c6jpli) holds D197-D200 and Q42, hippo-flip D195-D196; so D197 and D201 collide with #97 and #107 (D201-D203); renumbered to D204, D205 and Q44 (highest in any open PR: D203, Q42; rechecked 2026-12-12).
+- Q: Does the built fire world change anything by default? - A: No. `Config.fire` is `None`, off is byte-identical, no fire state serialized (D205, D30).
+- Q: Which learner reads warmth? - A: Open, Q44; interim an extra input to the existing world model.

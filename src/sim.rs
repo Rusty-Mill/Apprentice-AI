@@ -310,26 +310,27 @@ impl Sim {
         self.burns
     }
 
-    /// Moves every burning square to a random empty square (not the
-    /// agent's), keeping each one's burn-out step: the fire moved, for the
-    /// adaptation reading. Returns how many moved.
+    /// Moves every burning square to a new empty square (never the agent's,
+    /// never one that burns now), keeping each one's burn-out step: the fire
+    /// moved, for the adaptation reading. All or nothing: with fewer such
+    /// squares than fires nothing changes and 0 comes back, so a reading
+    /// never counts a move that did not happen. Returns how many moved.
     pub fn move_fires(&mut self) -> usize {
-        let old = std::mem::take(&mut self.fires);
-        let mut moved = 0;
-        for (_, out) in old {
-            let room: Vec<Pos> = self
-                .grid
-                .positions_of(Cell::Empty)
-                .into_iter()
-                .filter(|&p| p != self.pos && !self.fires.iter().any(|&(f, _)| f == p))
-                .collect();
-            let Some(to) = self.rng.pick(&room) else {
-                break;
-            };
-            self.fires.push((to, out));
-            moved += 1;
+        let room: Vec<Pos> = self
+            .grid
+            .positions_of(Cell::Empty)
+            .into_iter()
+            .filter(|&p| p != self.pos && !self.fires.iter().any(|&(f, _)| f == p))
+            .collect();
+        if room.len() < self.fires.len() {
+            return 0;
         }
-        moved
+        let mut room = room;
+        for fire in &mut self.fires {
+            let i = self.rng.below(room.len());
+            fire.0 = room.swap_remove(i);
+        }
+        self.fires.len()
     }
 
     /// Whether the step now under way is in the cold of a fire world.
@@ -919,14 +920,41 @@ mod tests {
         assert!(sim.fires().iter().all(|&(p, _)| p != sim.pos()));
     }
 
-    #[test]
-    fn moving_the_fire_keeps_its_count_and_burn_out() {
+    /// A 1-row world of `width` squares, the agent at 0, fires at `at`.
+    fn fires_at(width: i32, at: &[(i32, u64)]) -> Sim {
         let mut sim = fire_world(fire(0));
-        let out = sim.fires()[0].1;
-        assert_eq!(sim.move_fires(), 1);
-        assert_eq!(sim.fires().len(), 1);
-        assert_eq!(sim.fires()[0].1, out);
-        assert_ne!(sim.fires()[0].0, sim.pos());
+        sim.grid = Grid::empty(width, 1);
+        sim.fires = at.iter().map(|&(x, out)| (Pos { x, y: 0 }, out)).collect();
+        sim
+    }
+
+    #[test]
+    fn moving_the_fire_changes_its_footprint_and_keeps_count_and_burn_out() {
+        let mut sim = fires_at(9, &[(4, 700), (5, 900)]);
+        let old: Vec<Pos> = sim.fires().iter().map(|f| f.0).collect();
+        assert_eq!(sim.move_fires(), 2);
+        let now = sim.fires();
+        assert_eq!(now.iter().map(|f| f.1).collect::<Vec<_>>(), [700, 900]);
+        assert!(now.iter().all(|f| !old.contains(&f.0) && f.0 != sim.pos()));
+        assert_ne!(now[0].0, now[1].0);
+    }
+
+    #[test]
+    fn a_sole_eligible_old_square_is_not_a_move() {
+        // Agent on 0, fire on 1: no other square, so nothing can move.
+        let mut sim = fires_at(2, &[(1, 700)]);
+        let before = sim.fires().to_vec();
+        assert_eq!(sim.move_fires(), 0);
+        assert_eq!(sim.fires(), before);
+    }
+
+    #[test]
+    fn too_few_destinations_leave_every_fire_where_it_was() {
+        // Two fires, one free square (the agent holds 0, fires hold 1 and 2).
+        let mut sim = fires_at(4, &[(1, 700), (2, 900)]);
+        let before = sim.fires().to_vec();
+        assert_eq!(sim.move_fires(), 0);
+        assert_eq!(sim.fires(), before);
     }
 
     #[test]
