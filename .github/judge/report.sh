@@ -4,4 +4,4 @@
 set -euo pipefail
 : "${BLOCK:?no seed block is allocated (D203)}"
 cargo build --release --bin hippo_prior
-./target/release/hippo_prior --merge runs | tee runs/report.txt
+./target/release/hippo_prior --merge runs --block "$BLOCK" | tee runs/report.txt
