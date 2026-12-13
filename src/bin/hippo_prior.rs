@@ -335,6 +335,12 @@ fn long_columns(cols: &[String]) -> Result<(), Error> {
     Err("merged shards lack the long-run columns (run with --long)".into())
 }
 
+/// A judging merge: exactly the block's 200 seeds and the canonical long header.
+fn validate_merge(cols: &[String], rows: &[Row], block: u64) -> Result<(), Error> {
+    exact_block(rows, block)?;
+    long_columns(cols)
+}
+
 fn merge(dir: &Path) -> Result<(Vec<String>, Vec<Row>), Error> {
     let mut shards: Vec<PathBuf> = fs::read_dir(dir)?
         .filter_map(Result::ok)
@@ -510,8 +516,7 @@ fn execute(args: &Args) -> Result<(), Error> {
             .block
             .ok_or("--merge needs --block (the first seed of the block)")?;
         let (cols, rows) = merge(dir)?;
-        exact_block(&rows, block)?;
-        long_columns(&cols)?;
+        validate_merge(&cols, &rows, block)?;
         return report(&cols, &rows);
     }
     let rows = run(args)?;
@@ -568,6 +573,19 @@ mod tests {
         let short: Vec<String> = names(false).iter().map(|s| s.to_string()).collect();
         assert!(long_columns(&long).is_ok());
         assert!(long_columns(&short).is_err());
+    }
+
+    #[test]
+    fn a_full_block_with_short_headers_is_refused_and_with_long_headers_accepted() {
+        let width = names(true).len();
+        let rows: Vec<Row> = (7..207)
+            .map(|s| (s, [vec![1.0; width], vec![2.0; width]]))
+            .collect();
+        let long: Vec<String> = names(true).iter().map(|s| s.to_string()).collect();
+        let short: Vec<String> = names(false).iter().map(|s| s.to_string()).collect();
+        assert!(validate_merge(&long, &rows, 7).is_ok());
+        assert!(validate_merge(&short, &rows, 7).is_err());
+        assert!(validate_merge(&long, &rows, 8).is_err(), "wrong block");
     }
 
     #[test]
