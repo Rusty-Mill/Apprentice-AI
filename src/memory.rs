@@ -280,12 +280,14 @@ impl Recall {
 }
 
 impl Default for Recall {
-    /// The runtime default: the network-replay fix plus the map replay
-    /// budget. `all_entries` and `fixed_net` stay the named historical
-    /// reference and treatment, whole diary into the map.
+    /// The runtime default: the network-replay fix, the map replay budget
+    /// and the completion net as the map's prior (D206). `all_entries` and
+    /// `fixed_net` stay the named historical reference and treatment: whole
+    /// diary into the map, global prior.
     fn default() -> Self {
         Self {
             replay_budget: Some(Self::REPLAY_BUDGET),
+            completion: Some(CompletionNet::default()),
             ..Self::fixed_net()
         }
     }
@@ -1630,12 +1632,16 @@ mod tests {
     }
 
     #[test]
-    fn the_runtime_default_is_the_fixed_treatment_plus_the_map_budget() {
+    fn the_runtime_default_is_the_fixed_treatment_plus_the_map_budget_and_completion() {
         let default = Recall::default();
         assert_eq!(default.replay_budget, Some(144));
+        assert_eq!(default.completion, Some(CompletionNet::default()));
+        assert_eq!(Recall::fixed_net().completion, None);
+        assert_eq!(Recall::all_entries().completion, None);
         assert_eq!(
             Recall {
                 replay_budget: None,
+                completion: None,
                 ..default
             },
             Recall::fixed_net()
