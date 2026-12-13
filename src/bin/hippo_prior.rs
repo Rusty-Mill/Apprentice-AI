@@ -324,6 +324,14 @@ fn exact_block(rows: &[Row], block: u64) -> Result<(), Error> {
     .into())
 }
 
+/// A judging merge needs mark 6's long-run columns, not just matching shards.
+fn long_columns(cols: &[String]) -> Result<(), Error> {
+    if cols.iter().map(String::as_str).eq(names(true)) {
+        return Ok(());
+    }
+    Err("merged shards lack the long-run columns (run with --long)".into())
+}
+
 fn merge(dir: &Path) -> Result<(Vec<String>, Vec<Row>), Error> {
     let mut shards: Vec<PathBuf> = fs::read_dir(dir)?
         .filter_map(Result::ok)
@@ -500,6 +508,7 @@ fn execute(args: &Args) -> Result<(), Error> {
             .ok_or("--merge needs --block (the first seed of the block)")?;
         let (cols, rows) = merge(dir)?;
         exact_block(&rows, block)?;
+        long_columns(&cols)?;
         return report(&cols, &rows);
     }
     let rows = run(args)?;
@@ -548,6 +557,14 @@ mod tests {
         assert!(exact_block(&full, 10).is_ok());
         assert!(exact_block(&full, 11).is_err(), "wrong block");
         assert!(exact_block(&full[..199], 10).is_err(), "partial");
+    }
+
+    #[test]
+    fn a_judging_merge_needs_the_long_columns() {
+        let long: Vec<String> = names(true).iter().map(|s| s.to_string()).collect();
+        let short: Vec<String> = names(false).iter().map(|s| s.to_string()).collect();
+        assert!(long_columns(&long).is_ok());
+        assert!(long_columns(&short).is_err());
     }
 
     #[test]
