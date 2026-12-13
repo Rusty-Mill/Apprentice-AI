@@ -205,3 +205,18 @@ believes nothing at all (0/10, every setting), and **off now resists a
   to be re-pinned against the current baseline before any judged run; that
   is a change to a pinned mark, so it needs Nano's say, not mine.
 - Nothing judged, off by default, 4901–5100 unspent (D200).
+
+### Re-pin of mark 2 (D207, 2026-12-13)
+
+After main moved, the rule-off baseline resists a 30-step burst by itself
+(drop 0.006 vs 0.242 earlier), so mark 2 as pinned above had no headroom.
+Nano said "re-pin" (D207). **Mark 2's burst is now 60 barren steps**; every
+other part of the marks above is unchanged, and the reading stays the same
+(met if the upper end of the 90% interval of the typical change in belief
+damage is < 0). The earlier text is kept as written. This is a re-pin of a
+pinned mark, made at Nano's word because the baseline moved, pinned before
+any judged run; none has happened and no fresh seed is spent. Tuning seeds
+101-110 (spent, medians): 60 steps, off 0.435 vs candidate (lo 0.01, tau 5,
+ease 3) 0.427; 100 steps, off 0.482 vs 0.490. There is baseline damage to
+resist at 60, and the candidate shows no resistance on tuning seeds, so mark
+2 is not yet shown met.
