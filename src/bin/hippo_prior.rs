@@ -26,7 +26,8 @@ adaptation and carry (meals after a mid-life change, food moved or half the
 walls moved; the raised apprentice's first 1,000 unseen steps). --merge DIR
 reads every shard-*/hippo_prior.csv under DIR together. Defaults: seeds
 101..110 (spent tuning seeds), weight 0.5, floor 0. Judging seeds 4701-4900
-are Nano's OK'd block (D180), spent once the judge run starts.";
+are RESERVED, not verified as authorized for execution (D180's provenance
+flag); unspent. --merge needs --block B and exactly its 200 seeds.";
 
 type Error = Box<dyn std::error::Error>;
 

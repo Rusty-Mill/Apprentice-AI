@@ -62,7 +62,12 @@ fn run(script: &str, env: &[(&str, &str)]) -> (bool, String) {
 
 #[test]
 fn a_label_run_without_a_block_simulates_nothing() {
-    for script in ["prior-run.sh", "prior-report.sh"] {
+    for script in [
+        "prior-run.sh",
+        "prior-report.sh",
+        "clone-prior-run.sh",
+        "clone-prior-report.sh",
+    ] {
         let (ok, calls) = run(script, &[("SHARD", "0")]);
         assert!(!ok, "{script} must fail without BLOCK");
         assert!(calls.is_empty(), "{script} called cargo: {calls}");
@@ -73,4 +78,13 @@ fn a_label_run_without_a_block_simulates_nothing() {
 fn an_allocated_block_reaches_the_build() {
     let (_, calls) = run("prior-run.sh", &[("SHARD", "1"), ("BLOCK", "9000")]);
     assert!(calls.starts_with("build --release --bin prior"), "{calls}");
+}
+
+#[test]
+fn the_clone_prior_run_reaches_its_own_binary_once_a_block_is_set() {
+    let (_, calls) = run("clone-prior-run.sh", &[("SHARD", "1"), ("BLOCK", "9000")]);
+    assert!(
+        calls.starts_with("build --release --bin hippo_prior"),
+        "{calls}"
+    );
 }
