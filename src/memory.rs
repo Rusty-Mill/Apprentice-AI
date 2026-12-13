@@ -1632,12 +1632,16 @@ mod tests {
     }
 
     #[test]
-    fn the_runtime_default_is_the_fixed_treatment_plus_the_map_budget() {
+    fn the_runtime_default_is_the_fixed_treatment_plus_the_map_budget_and_completion() {
         let default = Recall::default();
         assert_eq!(default.replay_budget, Some(144));
+        assert_eq!(default.completion, Some(CompletionNet::default()));
+        assert_eq!(Recall::fixed_net().completion, None);
+        assert_eq!(Recall::all_entries().completion, None);
         assert_eq!(
             Recall {
                 replay_budget: None,
+                completion: None,
                 ..default
             },
             Recall::fixed_net()
