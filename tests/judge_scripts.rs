@@ -1,5 +1,5 @@
 //! The judge scripts must not simulate without an allocated seed block
-//! (D190): a plain label run (only `SHARD`) stops before `cargo` is called.
+//! (D206): a plain label run (only `SHARD`) stops before `cargo` is called.
 //! Synthetic: `cargo` is a stub that records its calls.
 
 use std::fs;
@@ -62,7 +62,7 @@ fn run(script: &str, env: &[(&str, &str)]) -> (bool, String) {
 
 #[test]
 fn a_label_run_without_a_block_simulates_nothing() {
-    for script in ["run.sh", "report.sh"] {
+    for script in ["prior-run.sh", "prior-report.sh"] {
         let (ok, calls) = run(script, &[("SHARD", "0")]);
         assert!(!ok, "{script} must fail without BLOCK");
         assert!(calls.is_empty(), "{script} called cargo: {calls}");
@@ -71,6 +71,6 @@ fn a_label_run_without_a_block_simulates_nothing() {
 
 #[test]
 fn an_allocated_block_reaches_the_build() {
-    let (_, calls) = run("run.sh", &[("SHARD", "1"), ("BLOCK", "9000")]);
+    let (_, calls) = run("prior-run.sh", &[("SHARD", "1"), ("BLOCK", "9000")]);
     assert!(calls.starts_with("build --release --bin prior"), "{calls}");
 }

@@ -196,21 +196,28 @@ fn report(rows: &[Row]) -> Result<(), Error> {
     Ok(())
 }
 
+/// The two arms: the same current runtime default (its network settings and
+/// map cap included), differing only in the completion net: N without it,
+/// P with `net`. Printed in full with every run.
+fn arms(net: CompletionNet) -> (Recall, Recall) {
+    let n = Recall {
+        completion: None,
+        ..Recall::default()
+    };
+    let p = Recall {
+        completion: Some(net),
+        ..n
+    };
+    (n, p)
+}
+
 fn execute(args: &Args) -> Result<(), Error> {
     if let Some(dir) = &args.merge {
         let rows = merge(dir, args.expect)?;
         println!("prior merged: {} seeds from {}", rows.len(), dir.display());
         return report(&rows);
     }
-    // Both arms say it outright: the default is on since D189.
-    let n = Recall {
-        completion: None,
-        ..Recall::default()
-    };
-    let p = Recall {
-        completion: Some(args.net),
-        ..n
-    };
+    let (n, p) = arms(args.net);
     println!("N recall: {n:?}\nP recall: {p:?}");
     let rows: Vec<Row> = lives_under(&args.seeds, &[n, p])?
         .iter()
@@ -240,4 +247,35 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arms_share_the_current_background_and_differ_only_in_completion() {
+        let (n, p) = arms(CompletionNet::default());
+        let runtime = Recall::default();
+        assert_eq!(n.completion, None);
+        assert_eq!(p.completion, Some(CompletionNet::default()));
+        // Same background as the runtime default, map cap and network
+        // settings included.
+        assert_eq!(
+            Recall {
+                completion: None,
+                ..p
+            },
+            n
+        );
+        assert_eq!(
+            Recall {
+                completion: None,
+                ..runtime
+            },
+            n
+        );
+        assert_eq!(n.replay_budget, Some(Recall::REPLAY_BUDGET));
+        assert_eq!(n.net_replay, runtime.net_replay);
+    }
 }

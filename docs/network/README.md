@@ -291,7 +291,7 @@ guess on a few squares, which sends the apprentice to look again. Next step
 for the card is a variant that blends by the map's confidence (D161's later
 card), judged on a new block with Nano's OK.
 
-## Prior: on by default (D190)
+## Prior: on by default (D206)
 
 Flipped 2026-12-12 on Nano's order, in its own PR (card #1189; brain rule
 D151). `Recall::default()` now carries `completion: Some(CompletionNet::
