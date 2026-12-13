@@ -180,3 +180,28 @@ skipped).
   how low the rate can go with age (`lo` rising with samples), or lo ≈ 0.05
   with tau 5, the nearest to the bar. Marks 3 and 4 still not run; nothing
   judged, off by default, 4901–5100 unspent (D200).
+
+### Third try: an `ease` knob, and the baseline moved (2026-12-13)
+
+`Surprise::ease` makes the rate reach 0.2 at surprise 1/ease (1 = linear, the
+earlier tries). Spent seeds 101–110, medians. Main was merged again before
+these runs; that changed the baseline: the 1,000-step upbringing now
+believes nothing at all (0/10, every setting), and **off now resists a
+30-step burst by itself (drop 0.006 vs 0.242 before the merge)**.
+
+| lo / tau / ease | unlearn 3k | 9k | 30-step drop |
+|---|---|---|---|
+| off (merged main) | 50 | 62 | 0.006 |
+| 0.01 / 5 / 1 | 100 | 89 | not run |
+| 0.01 / 5 / 3 | 38 | 68 | 0.017 |
+| 0.01 / 15 / 3 | 51 | 68 | 0.129 |
+| 0.03 / 5 / 3 | 85 | 64 | 0.000 |
+
+- **Mark 1 is nearly met at 0.01 / 5 / 3**: 38 vs 50 (faster) and 68 vs 62
+  (+10%), inside the +25% bar on these seeds. Ten seeds, no interval.
+- **Mark 2 has no headroom.** With off already at 0.006, a 30-step burst
+  cannot show resistance (D199 needs the upper end < 0). The old 0.242 was
+  an artefact of main's earlier state. The burst length, or the mark, has
+  to be re-pinned against the current baseline before any judged run; that
+  is a change to a pinned mark, so it needs Nano's say, not mine.
+- Nothing judged, off by default, 4901–5100 unspent (D200).
