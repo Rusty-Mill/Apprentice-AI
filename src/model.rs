@@ -36,7 +36,7 @@ pub fn kind(cell: Cell) -> usize {
     }
 }
 
-const BY_KIND: [Cell; KINDS] = [Cell::Empty, Cell::Wall, Cell::Food, Cell::Hazard];
+pub(crate) const BY_KIND: [Cell; KINDS] = [Cell::Empty, Cell::Wall, Cell::Food, Cell::Hazard];
 
 /// The certain belief that a square holds `cell`.
 pub fn one_hot(cell: Cell) -> Belief {
@@ -112,6 +112,11 @@ pub trait WorldModel {
     /// A mentor said `said` about the square at `at`. Models with patterns
     /// learn what such squares become, and whom to believe.
     fn hear(&mut self, _at: Pos, _said: Said) {}
+
+    /// A forecast of the view about to be sensed at `offset`, made before
+    /// sensing, one kind distribution per square, and how sure its maker is
+    /// (docs/hippo step 2). Models that ignore it keep today's path.
+    fn hint(&mut self, _offset: Pos, _view: &[Belief; 9], _confidence: f64) {}
 
     /// Which of its own maps it is using; `None` if it keeps only one.
     fn map_in_use(&self) -> Option<usize> {

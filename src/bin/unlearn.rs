@@ -20,7 +20,7 @@ use apprentice::sim::{Config, Event, Regrowth, Sim, SimError};
 use apprentice::world::{Cell, Pos};
 
 const USAGE: &str = "\
-usage: unlearn [--seeds N] [--from SEED] [--out DIR] [--lo RATE --tau N] [--burst STEPS]
+usage: unlearn [--seeds N] [--from SEED] [--out DIR] [--lo RATE --tau N [--ease K]] [--burst STEPS]
 
 Seeds FROM..FROM+N-1 (default 1..10). For upbringings of 1,000, 3,000 and
 9,000 steps in the bush world, prints how many seeds believed eaten bushes
@@ -176,6 +176,7 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
     let (mut seeds, mut from, mut out) = (10, 1, PathBuf::from("runs/unlearn"));
     let (mut lo, mut tau): (Option<f64>, Option<f64>) = (None, None);
     let mut only = None;
+    let mut ease = 1.0;
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let value = it.next().ok_or(format!("{flag} needs a value"))?;
@@ -185,6 +186,7 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
             "--from" => from = number()?,
             "--out" => out = PathBuf::from(value),
             "--burst" => only = Some(value.parse().map_err(|_| format!("bad {flag}: {value}"))?),
+            "--ease" => ease = value.parse().map_err(|_| format!("bad {flag}: {value}"))?,
             "--lo" => lo = Some(value.parse().map_err(|_| format!("bad {flag}: {value}"))?),
             "--tau" => tau = Some(value.parse().map_err(|_| format!("bad {flag}: {value}"))?),
             _ => return Err(format!("unknown flag: {flag}")),
@@ -195,7 +197,9 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
     }
     let rule = match (lo, tau) {
         (None, None) => None,
-        (Some(lo), Some(tau)) if lo > 0.0 && lo <= 0.2 && tau >= 1.0 => Some(Surprise { lo, tau }),
+        (Some(lo), Some(tau)) if lo > 0.0 && lo <= 0.2 && tau >= 1.0 => {
+            Some(Surprise { lo, tau, ease })
+        }
         _ => return Err("--lo (0, 0.2] and --tau >= 1 go together".into()),
     };
     Ok((seeds, from, out, rule, only))

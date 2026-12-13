@@ -139,7 +139,7 @@ fn report(rows: &[Row]) -> Result<(), Error> {
 }
 
 fn execute(args: &Args) -> Result<(), Error> {
-    let a = Recall::default();
+    let a = Recall::all_entries();
     let c = Recall {
         gate: Some(Gate::default()),
         ..a

@@ -111,12 +111,15 @@ pub struct Surprise {
     pub lo: f64,
     /// Sleeps the running surprise averages over.
     pub tau: f64,
+    /// How steeply the rate climbs with surprise: the rate reaches `rate`
+    /// at surprise 1/`ease` (1 = linear).
+    pub ease: f64,
 }
 
 impl Surprise {
     /// Weight on the net's rate at running surprise `s` in [0, 1].
     fn weight(self, rate: f64, s: f64) -> f64 {
-        (self.lo + (rate - self.lo) * s) / rate
+        (self.lo + (rate - self.lo) * (s * self.ease).min(1.0)) / rate
     }
 }
 

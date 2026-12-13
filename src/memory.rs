@@ -102,7 +102,8 @@ pub struct Recall {
     /// `None` keeps the table.
     pub pattern_net: Option<PatternNet>,
     /// Most diary entries, besides meals, one sleep replays into the map:
-    /// the most "surprising". `None` replays them all.
+    /// the most "surprising". `None` replays them all. The runtime default
+    /// is [`Recall::REPLAY_BUDGET`] (D157, D189).
     pub replay_budget: Option<usize>,
     /// How sleep teaches the patterns' network; `None` teaches it every
     /// diary entry.
@@ -123,6 +124,19 @@ pub struct Recall {
     /// neighbours, in place of the one global prior (card #1189, D161);
     /// `None` keeps the global prior.
     pub completion: Option<CompletionNet>,
+    /// The hippocampus's forecast as a soft prior for squares the map has
+    /// never seen (card #1185 step 2, D181); `None` keeps today's belief.
+    pub clone_prior: Option<ClonePrior>,
+}
+
+/// How far the hippocampus's forecast moves the belief at unseen squares.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ClonePrior {
+    /// Share of the belief the forecast takes, from 0 to 1.
+    pub weight: f64,
+    /// The forecast counts only if its maker's top view holds at least this
+    /// share of its belief.
+    pub floor: f64,
 }
 
 /// Self-learned landmarks: a square's stability is read from the
@@ -227,25 +241,10 @@ impl std::fmt::Debug for Traffic {
 }
 
 impl Recall {
-    /// The network-replay fix (docs/net-fix), tuned on seeds 101-110: a fair
-    /// budget of 200 entries after 64 rehearsed, each sample taught 1.25
-    /// times as hard at most for the ones left out.
+    /// Every other setting as today, with the network learning every diary
+    /// entry (as before the fix, docs/net-fix): the reference arm.
     #[must_use]
-    pub fn fixed_net() -> Self {
-        Self {
-            net_replay: Some(NetReplay {
-                budget: 200,
-                rehearsal: 64,
-            }),
-            fair_mix: true,
-            net_boost: Some(1.25),
-            ..Self::default()
-        }
-    }
-}
-
-impl Default for Recall {
-    fn default() -> Self {
+    pub fn all_entries() -> Self {
         Self {
             consolidation: 0.2,
             decay: 2e-4,
@@ -266,6 +265,44 @@ impl Default for Recall {
             net_boost: None,
             landmarks: None,
             completion: None,
+            clone_prior: None,
+        }
+    }
+
+    /// The network-replay fix (docs/net-fix), tuned on seeds 101-110: a fair
+    /// budget of 200 entries after 64 rehearsed, each taught sample
+    /// learning at most 1.25 times as hard for the ones left out. The one
+    /// canonical treatment; `Recall::default()` is this configuration.
+    #[must_use]
+    pub fn fixed_net() -> Self {
+        Self {
+            net_replay: Some(NetReplay {
+                budget: 200,
+                rehearsal: 64,
+            }),
+            fair_mix: true,
+            net_boost: Some(1.25),
+            ..Self::all_entries()
+        }
+    }
+}
+
+impl Recall {
+    /// Most diary entries one sleep replays into the map by default (D157,
+    /// D189): PR #23 cut replays by 73% with nothing lost.
+    pub const REPLAY_BUDGET: usize = 144;
+}
+
+impl Default for Recall {
+    /// The runtime default: the network-replay fix, the map replay budget
+    /// and the completion net as the map's prior (D206). `all_entries` and
+    /// `fixed_net` stay the named historical reference and treatment: whole
+    /// diary into the map, global prior.
+    fn default() -> Self {
+        Self {
+            replay_budget: Some(Self::REPLAY_BUDGET),
+            completion: Some(CompletionNet::default()),
+            ..Self::fixed_net()
         }
     }
 }
@@ -506,6 +543,8 @@ pub struct Memory {
     kept: Vec<Sample>,
     offered: usize,
     traffic: Traffic,
+    /// The forecast of the view being sensed, for this step only (step 2).
+    hint: Option<(Pos, [Belief; 9], f64)>,
 }
 
 /// Patterns as at birth.
@@ -545,6 +584,7 @@ impl Memory {
             kept: Vec::new(),
             offered: 0,
             traffic: Traffic::default(),
+            hint: None,
         }
     }
 
@@ -671,10 +711,29 @@ impl Memory {
         } else {
             Source::Unknown
         };
-        match (&self.completer, source) {
-            (Some(c), Source::Unknown) => (c.predict(&self.surroundings(at)), source),
-            _ => (map.predict(at), source),
+        let base = match (&self.completer, source) {
+            (Some(c), Source::Unknown) => c.predict(&self.surroundings(at)),
+            _ => map.predict(at),
+        };
+        match (source, self.forecast_at(at)) {
+            (Source::Unknown, Some((w, f))) => (
+                std::array::from_fn(|k| (1.0 - w) * base[k] + w * f[k]),
+                source,
+            ),
+            _ => (base, source),
         }
+    }
+
+    /// The hippocampus's forecast at `at` and its weight, if one is set for
+    /// this step, `at` is in its view and it is sure enough (step 2).
+    fn forecast_at(&self, at: Pos) -> Option<(f64, Belief)> {
+        let prior = self.recall.clone_prior?;
+        let (offset, view, confidence) = self.hint.as_ref()?;
+        let (dx, dy) = (at.x - offset.x, at.y - offset.y);
+        if confidence < &prior.floor || dx.abs() > 1 || dy.abs() > 1 {
+            return None;
+        }
+        Some((prior.weight, view[((dy + 1) * 3 + dx + 1) as usize]))
     }
 
     /// What map `i` alone holds about `at`; `None` if it never learned it.
@@ -960,7 +1019,14 @@ impl WorldModel for Memory {
             self.traffic.naps += 1;
             self.consolidate();
         }
+        self.hint = None;
         surprise / squares
+    }
+
+    fn hint(&mut self, offset: Pos, view: &[Belief; 9], confidence: f64) {
+        if self.recall.clone_prior.is_some() {
+            self.hint = Some((offset, *view, confidence));
+        }
     }
 
     fn learn(&mut self, at: Pos, sensed: Cell) -> f64 {
@@ -1076,7 +1142,14 @@ mod tests {
     }
 
     fn memory() -> Memory {
-        Memory::new(Rates::default(), Recall::default())
+        // Tests here read what a sleep replays, so they replay everything.
+        Memory::new(
+            Rates::default(),
+            Recall {
+                replay_budget: None,
+                ..Recall::default()
+            },
+        )
     }
 
     fn at(offset: Pos, view: [Cell; VIEW * VIEW]) -> Observation {
@@ -1092,6 +1165,54 @@ mod tests {
         let mut v = [Cell::Empty; VIEW * VIEW];
         v[0] = Cell::Wall;
         v
+    }
+
+    fn with_prior(weight: f64, floor: f64) -> Memory {
+        let recall = Recall {
+            clone_prior: Some(ClonePrior { weight, floor }),
+            ..Recall::default()
+        };
+        Memory::new(Rates::default(), recall)
+    }
+
+    const WALLS: [Belief; 9] = [[0.0, 1.0, 0.0, 0.0]; 9];
+
+    #[test]
+    fn a_forecast_moves_only_unseen_squares_and_only_for_one_step() {
+        let mut m = with_prior(1.0, 0.0);
+        m.hint(ORIGIN, &WALLS, 1.0);
+        assert_eq!(m.predict(ORIGIN), WALLS[0], "unseen: the forecast");
+        m.observe(&at(ORIGIN, [Cell::Empty; VIEW * VIEW]));
+        assert_ne!(
+            m.predict(ORIGIN),
+            WALLS[0],
+            "seen now, and the hint is gone"
+        );
+        m.hint(ORIGIN, &WALLS, 1.0);
+        assert_ne!(
+            m.predict(ORIGIN),
+            WALLS[0],
+            "a seen square keeps its own belief"
+        );
+    }
+
+    #[test]
+    fn a_forecast_blends_by_weight_and_needs_its_floor() {
+        let base = memory().predict(ORIGIN);
+        let mut half = with_prior(0.5, 0.0);
+        half.hint(ORIGIN, &WALLS, 1.0);
+        let b = half.predict(ORIGIN);
+        assert!((b[1] - (0.5 * base[1] + 0.5)).abs() < 1e-12);
+        let mut unsure = with_prior(0.5, 0.5);
+        unsure.hint(ORIGIN, &WALLS, 0.2);
+        assert_eq!(unsure.predict(ORIGIN), base);
+        let mut off = memory();
+        off.hint(ORIGIN, &WALLS, 1.0);
+        assert_eq!(
+            off.predict(ORIGIN),
+            base,
+            "no prior set: the hint is ignored"
+        );
     }
 
     #[test]
@@ -1325,7 +1446,7 @@ mod tests {
             Recall {
                 capacity: 1_000,
                 patterns,
-                ..Recall::default()
+                ..Recall::all_entries()
             },
         )
     }
@@ -1600,6 +1721,50 @@ mod tests {
         assert_eq!(chosen_fairly(&diary, Some(2)), [true, true, false, false]);
         assert_eq!(chosen_fairly(&diary, Some(3)), [true, true, true, false]);
         assert_eq!(chosen_fairly(&diary, None), [true; 4]);
+    }
+
+    #[test]
+    fn the_runtime_default_is_the_fixed_treatment_plus_the_map_budget_and_completion() {
+        let default = Recall::default();
+        assert_eq!(default.replay_budget, Some(144));
+        assert_eq!(default.completion, Some(CompletionNet::default()));
+        assert_eq!(Recall::fixed_net().completion, None);
+        assert_eq!(Recall::all_entries().completion, None);
+        assert_eq!(
+            Recall {
+                replay_budget: None,
+                completion: None,
+                ..default
+            },
+            Recall::fixed_net()
+        );
+    }
+
+    #[test]
+    fn the_default_is_the_fixed_treatment_and_the_reference_changes_only_replay() {
+        let (reference, fixed) = (Recall::all_entries(), Recall::fixed_net());
+        assert_eq!(reference.replay_budget, None);
+        assert_eq!(fixed.replay_budget, None);
+        assert_eq!(reference.net_replay, None);
+        assert!(!reference.fair_mix);
+        assert_eq!(reference.net_boost, None);
+        assert_eq!(
+            fixed.net_replay,
+            Some(NetReplay {
+                budget: 200,
+                rehearsal: 64
+            })
+        );
+        assert!(fixed.fair_mix);
+        assert_eq!(fixed.net_boost, Some(1.25));
+        // Nothing else differs between the two.
+        let same = Recall {
+            net_replay: None,
+            fair_mix: false,
+            net_boost: None,
+            ..fixed
+        };
+        assert_eq!(same, reference);
     }
 
     #[test]
