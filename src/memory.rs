@@ -102,7 +102,8 @@ pub struct Recall {
     /// `None` keeps the table.
     pub pattern_net: Option<PatternNet>,
     /// Most diary entries, besides meals, one sleep replays into the map:
-    /// the most "surprising". `None` replays them all.
+    /// the most "surprising". `None` replays them all. The runtime default
+    /// is [`Recall::REPLAY_BUDGET`] (D157, D189).
     pub replay_budget: Option<usize>,
     /// How sleep teaches the patterns' network; `None` teaches it every
     /// diary entry.
@@ -289,9 +290,23 @@ impl Recall {
     }
 }
 
+impl Recall {
+    /// Most diary entries one sleep replays into the map by default (D157,
+    /// D189): PR #23 cut replays by 73% with nothing lost.
+    pub const REPLAY_BUDGET: usize = 144;
+}
+
 impl Default for Recall {
+    /// The runtime default: the network-replay fix, the map replay budget
+    /// and the completion net as the map's prior (D206). `all_entries` and
+    /// `fixed_net` stay the named historical reference and treatment: whole
+    /// diary into the map, global prior.
     fn default() -> Self {
-        Self::fixed_net()
+        Self {
+            replay_budget: Some(Self::REPLAY_BUDGET),
+            completion: Some(CompletionNet::default()),
+            ..Self::fixed_net()
+        }
     }
 }
 
@@ -1129,7 +1144,14 @@ mod tests {
     }
 
     fn memory() -> Memory {
-        Memory::new(Rates::default(), Recall::default())
+        // Tests here read what a sleep replays, so they replay everything.
+        Memory::new(
+            Rates::default(),
+            Recall {
+                replay_budget: None,
+                ..Recall::default()
+            },
+        )
     }
 
     fn at(offset: Pos, view: [Cell; VIEW * VIEW]) -> Observation {
@@ -1710,9 +1732,27 @@ mod tests {
     }
 
     #[test]
+    fn the_runtime_default_is_the_fixed_treatment_plus_the_map_budget_and_completion() {
+        let default = Recall::default();
+        assert_eq!(default.replay_budget, Some(144));
+        assert_eq!(default.completion, Some(CompletionNet::default()));
+        assert_eq!(Recall::fixed_net().completion, None);
+        assert_eq!(Recall::all_entries().completion, None);
+        assert_eq!(
+            Recall {
+                replay_budget: None,
+                completion: None,
+                ..default
+            },
+            Recall::fixed_net()
+        );
+    }
+
+    #[test]
     fn the_default_is_the_fixed_treatment_and_the_reference_changes_only_replay() {
         let (reference, fixed) = (Recall::all_entries(), Recall::fixed_net());
-        assert_eq!(Recall::default(), fixed);
+        assert_eq!(reference.replay_budget, None);
+        assert_eq!(fixed.replay_budget, None);
         assert_eq!(reference.net_replay, None);
         assert!(!reference.fair_mix);
         assert_eq!(reference.net_boost, None);

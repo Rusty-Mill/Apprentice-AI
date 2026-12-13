@@ -133,7 +133,7 @@ the judged run; per D151 a miss there means fix the piece, not drop it.
 ### Marks, pinned before the judging run (D181, D13; never recast, D69)
 
 One candidate (w 0.5, floor 0) vs the same code off, paired per seed, 200
-fresh seeds **4701–4900** (D180), one GitHub run, D12 90% intervals; met only
+fresh seeds **4701–4900** (reserved; D180's allocation is an unverified attributed report, so this block is not verified as authorized for execution), one GitHub run, D12 90% intervals; met only
 if the whole interval is on the right side.
 
 1. Bush sleeps/1k ≤ +5% (upper end) and meals/1k ≥ −5% (lower end); D12 +1
@@ -164,8 +164,8 @@ A miss means fix the piece, not drop it (D151). No default flip is judged or off
 
 ### Status (2026-12-11)
 
-Judging is **on hold** (Nano). Seeds 4701–4900 are allocated (D180) and
-**not spent**: nothing has run on them, and the `judge` label has not been
+Judging is **on hold** (Nano). Seeds 4701–4900 are reserved (D180's
+allocation is an unverified attributed report) and **not spent**: nothing has run on them, and the `judge` label has not been
 added. Review of this PR found four things, all addressed or open:
 
 - **World transfer** (fixed): a pending forecast and view-change credit no
@@ -186,3 +186,5 @@ added. Review of this PR found four things, all addressed or open:
   on spent 101–110 (note above). The pick stays w 0.5 / floor 0 under the
   pre-committed tie-break; walls first-visit loss there is +26% (unclear), a
   concern carried into any judged run. Judging stays on hold.
+
+The paired judge scripts are `.github/judge/clone-prior-run.sh` and `clone-prior-report.sh`, held and unwired (the shared `run.sh`, `report.sh` and workflow are main's, untouched). Both refuse to run without `BLOCK`, and the merge accepts exactly its 200 seeds.

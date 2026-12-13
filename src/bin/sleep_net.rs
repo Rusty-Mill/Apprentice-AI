@@ -166,7 +166,7 @@ fn execute(args: &Args) -> Result<(), Error> {
         ..a
     };
     let g = Recall {
-        replay_budget: Some(144),
+        replay_budget: Some(Recall::REPLAY_BUDGET),
         ..e
     };
     let ae = lives(&args.seeds, a, e)?;
