@@ -6,6 +6,10 @@
 //!
 //! Re-pinned for the net_replay flip (card #1722): every golden but experiment.
 //!
+//! Re-pinned again for the map replay budget flip (D157, D189, PR #102): the
+//! same six; with `replay_budget: None` in `Recall::default()` the net_replay
+//! hashes come back (checked).
+//!
 //! Re-pinned once for D94 (felt-taught mushroom on by default); with
 //! `Graft::FELT` off in `Apprentice::with_model` and `Setting::from` the
 //! hashes before it come back.
@@ -55,7 +59,7 @@ fn whole_life_with_home_test() {
     check(
         "life",
         life::life(Recall::default(), SEED),
-        0xfb6b_1efb_54c5_7757,
+        0x1698_3f39_aaf6_cf9e,
     );
 }
 
@@ -68,12 +72,12 @@ fn adaptation(change: Change, want: u64) {
 
 #[test]
 fn adaptation_walls_move() {
-    adaptation(Change::Walls, 0x43ed_e732_df2c_f245);
+    adaptation(Change::Walls, 0xa357_c8e1_2f6b_57d9);
 }
 
 #[test]
 fn adaptation_food_moves() {
-    adaptation(Change::Food, 0x8469_8302_29a3_f5ae);
+    adaptation(Change::Food, 0x9fb6_2ef7_ccd3_4456);
 }
 
 #[test]
@@ -86,7 +90,7 @@ fn relearn_a_b_a() {
     check(
         "relearn",
         relearn::run(&setup, &mut learner()),
-        0x05c4_e0f6_b053_d7f8,
+        0x21cb_c620_e6ab_088c,
     );
 }
 
@@ -100,7 +104,7 @@ fn lessons_course() {
     check(
         "lessons",
         lessons::study(&mut learner(), &course, SEED),
-        0x3d0b_8769_08c8_c4e0,
+        0x8fc4_8341_c798_535e,
     );
 }
 
@@ -122,7 +126,7 @@ fn mentor_speaks_and_is_heard() {
         log.push((sim.pos(), step.outcome));
     });
     run_agent(&mut sim, &mut mind, &mut [&mut mentor], 600, &mut watch);
-    check("mentor", (log, mind.place()), 0x7f4a_c928_6dcf_7716);
+    check("mentor", (log, mind.place()), 0xa049_b67a_356b_34f5);
 }
 
 /// A fixed reflex agent while a world model watches, episode by episode.
