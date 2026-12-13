@@ -6,6 +6,14 @@
 //!
 //! Re-pinned for the net_replay flip (card #1722): every golden but experiment.
 //!
+//! Re-pinned again for the map replay budget flip (D157, D189, PR #102): the
+//! same six; with `replay_budget: None` in `Recall::default()` the net_replay
+//! hashes come back (checked).
+//!
+//! Re-pinned a third time for the completion net as the map's prior (card
+//! #1189, D206): the same six; with `completion: None` in `Recall::default()`
+//! the replay budget hashes come back (checked).
+//!
 //! Re-pinned once for D94 (felt-taught mushroom on by default); with
 //! `Graft::FELT` off in `Apprentice::with_model` and `Setting::from` the
 //! hashes before it come back.
@@ -55,7 +63,7 @@ fn whole_life_with_home_test() {
     check(
         "life",
         life::life(Recall::default(), SEED),
-        0xfb6b_1efb_54c5_7757,
+        0x6159_1d99_90f6_1011,
     );
 }
 
@@ -68,12 +76,12 @@ fn adaptation(change: Change, want: u64) {
 
 #[test]
 fn adaptation_walls_move() {
-    adaptation(Change::Walls, 0x43ed_e732_df2c_f245);
+    adaptation(Change::Walls, 0xd116_2a93_f872_71cc);
 }
 
 #[test]
 fn adaptation_food_moves() {
-    adaptation(Change::Food, 0x8469_8302_29a3_f5ae);
+    adaptation(Change::Food, 0xd794_4059_aad7_84c8);
 }
 
 #[test]
@@ -86,7 +94,7 @@ fn relearn_a_b_a() {
     check(
         "relearn",
         relearn::run(&setup, &mut learner()),
-        0x05c4_e0f6_b053_d7f8,
+        0xb964_f117_8ba2_7943,
     );
 }
 
@@ -100,7 +108,7 @@ fn lessons_course() {
     check(
         "lessons",
         lessons::study(&mut learner(), &course, SEED),
-        0x3d0b_8769_08c8_c4e0,
+        0xb92a_62df_d34a_28ef,
     );
 }
 
@@ -122,7 +130,7 @@ fn mentor_speaks_and_is_heard() {
         log.push((sim.pos(), step.outcome));
     });
     run_agent(&mut sim, &mut mind, &mut [&mut mentor], 600, &mut watch);
-    check("mentor", (log, mind.place()), 0x7f4a_c928_6dcf_7716);
+    check("mentor", (log, mind.place()), 0xb703_6cce_c660_5b17);
 }
 
 /// A fixed reflex agent while a world model watches, episode by episode.
