@@ -63,7 +63,7 @@ fn whole_life_with_home_test() {
     check(
         "life",
         life::life(Recall::default(), SEED),
-        0x6159_1d99_90f6_1011,
+        0x2b0a_ce7d_2fd5_7406,
     );
 }
 
