@@ -386,6 +386,7 @@ mod tests {
         view[Observation::CENTER] = Cell::Food;
         view[7] = Cell::Hazard;
         let obs = Observation {
+            warmth: 0,
             view,
             energy: 50,
             offset: Pos { x: 0, y: 0 },

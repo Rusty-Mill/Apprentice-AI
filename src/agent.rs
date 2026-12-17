@@ -123,6 +123,7 @@ mod tests {
         view[Observation::CENTER] = here;
         view[5] = east;
         Observation {
+            warmth: 0,
             view,
             energy: 50,
             offset: Pos { x: 0, y: 0 },

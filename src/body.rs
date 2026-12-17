@@ -17,6 +17,14 @@ pub struct Observation {
     /// Path integration: displacement from the square it last woke on.
     /// A sense of its own body, not knowledge of the world.
     pub offset: Pos,
+    /// Felt warmth, 0 when none: a raw sense with no built-in meaning
+    /// (D7, D8). Only a fire world ever makes it non-zero (docs/fire).
+    #[serde(default, skip_serializing_if = "is_cold")]
+    pub warmth: u8,
+}
+
+fn is_cold(w: &u8) -> bool {
+    *w == 0
 }
 
 impl Observation {
@@ -31,6 +39,11 @@ impl Observation {
 
     /// Senses the grid around `pos`, which lies `offset` from the wake square.
     pub fn sense(grid: &Grid, pos: Pos, energy: u32, offset: Pos) -> Self {
+        Self::sense_warm(grid, pos, energy, offset, 0)
+    }
+
+    /// As [`Self::sense`], with the warmth felt here.
+    pub fn sense_warm(grid: &Grid, pos: Pos, energy: u32, offset: Pos, warmth: u8) -> Self {
         let mut view = [Cell::Wall; VIEW * VIEW];
         for (i, cell) in view.iter_mut().enumerate() {
             let (dx, dy) = Self::view_delta(i);
@@ -40,6 +53,7 @@ impl Observation {
             view,
             energy,
             offset,
+            warmth,
         }
     }
 

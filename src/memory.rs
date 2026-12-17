@@ -1157,6 +1157,7 @@ mod tests {
 
     fn at(offset: Pos, view: [Cell; VIEW * VIEW]) -> Observation {
         Observation {
+            warmth: 0,
             view,
             energy: 50,
             offset,

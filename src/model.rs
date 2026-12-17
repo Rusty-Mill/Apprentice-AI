@@ -271,6 +271,7 @@ mod tests {
 
     fn view_of(cell: Cell) -> Observation {
         Observation {
+            warmth: 0,
             view: [cell; VIEW * VIEW],
             energy: 50,
             offset: ORIGIN,

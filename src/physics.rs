@@ -126,6 +126,7 @@ mod tests {
 
     fn obs(view: [Cell; SQUARES], x: i32) -> Observation {
         Observation {
+            warmth: 0,
             view,
             energy: 50,
             offset: Pos { x, y: 0 },
