@@ -5,6 +5,7 @@
 
 use std::fmt;
 use std::num::{NonZeroU32, NonZeroU64};
+use std::ops::Not;
 
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +82,35 @@ impl Seasons {
     }
 }
 
+/// Fire (docs/fire, card #443): burning squares laid over the grid, never a
+/// cell kind, so they cannot be seen, only felt. Warmth rises toward a fire
+/// (the warning comes before the harm); stepping onto a burning square costs
+/// `burn_cost` extra, never more than the energy it has (D3). Night is every
+/// other `night` steps, and costs `cold_cost` extra a step anywhere out of
+/// warmth. A burning square burns `burn` steps and each, every step, lights a
+/// random neighbour with chance `spread` per thousand, so a remembered safe
+/// square stops being safe; `spread` 0 is the one contained fire. When the
+/// last fire dies another is lit. The apprentice is never told any of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fire {
+    /// Fires lit at birth.
+    pub count: NonZeroU32,
+    pub burn: NonZeroU64,
+    pub spread: u32,
+    /// Warmth reaches this many squares (Chebyshev) from a burning square.
+    pub range: u8,
+    pub burn_cost: u32,
+    pub night: NonZeroU64,
+    pub cold_cost: u32,
+}
+
+impl Fire {
+    /// Whether step `t` is in the cold.
+    pub fn is_night(self, t: u64) -> bool {
+        (t / self.night).is_multiple_of(2).not()
+    }
+}
+
 /// Full world configuration.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Config {
@@ -91,6 +121,9 @@ pub struct Config {
     /// `None` is every world before seasons, byte for byte (D30).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seasons: Option<Seasons>,
+    /// `None` is every world before fire, byte for byte (D30).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fire: Option<Fire>,
 }
 
 /// What an action did.
@@ -149,6 +182,16 @@ pub struct Sim {
     /// Eaten food squares waiting to grow back, with the step they are due.
     #[serde(default)]
     regrowing: Vec<(Pos, u64)>,
+    /// Burning squares with the step each burns out (a fire world only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    fires: Vec<(Pos, u64)>,
+    /// Steps onto a burning square so far.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    burns: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 impl Sim {
@@ -184,7 +227,7 @@ impl Sim {
     pub fn with_start(config: Config, mut grid: Grid, start: Pos, rng: Rng) -> Self {
         grid.set(start, Cell::Empty);
         let energy = config.physiology.start_energy;
-        Self {
+        let mut sim = Self {
             config,
             grid,
             start,
@@ -193,7 +236,15 @@ impl Sim {
             t: 0,
             rng,
             regrowing: Vec::new(),
+            fires: Vec::new(),
+            burns: 0,
+        };
+        if let Some(fire) = sim.config.fire {
+            for _ in 0..fire.count.get() {
+                sim.light();
+            }
         }
+        sim
     }
 
     pub fn config(&self) -> &Config {
@@ -232,7 +283,59 @@ impl Sim {
     /// What the agent senses right now.
     pub fn observe(&self) -> Observation {
         let offset = self.pos.shift(-self.start.x, -self.start.y);
-        Observation::sense(&self.grid, self.pos, self.energy, offset)
+        let warmth = self.warmth_at(self.pos);
+        Observation::sense_warm(&self.grid, self.pos, self.energy, offset, warmth)
+    }
+
+    /// Warmth felt at `p`: the range plus one at a burning square, one less
+    /// each square out, 0 beyond the range (and in a world without fire).
+    pub fn warmth_at(&self, p: Pos) -> u8 {
+        let Some(fire) = self.config.fire else {
+            return 0;
+        };
+        let near = |&&(f, _): &&(Pos, u64)| (f.x - p.x).abs().max((f.y - p.y).abs());
+        let nearest = self.fires.iter().map(|f| near(&f)).min();
+        nearest
+            .and_then(|d| u8::try_from(i32::from(fire.range) + 1 - d).ok())
+            .unwrap_or(0)
+    }
+
+    /// The burning squares, with the step each burns out.
+    pub fn fires(&self) -> &[(Pos, u64)] {
+        &self.fires
+    }
+
+    /// Steps onto a burning square so far.
+    pub fn burns(&self) -> u64 {
+        self.burns
+    }
+
+    /// Moves every burning square to a new empty square (never the agent's,
+    /// never one that burns now), keeping each one's burn-out step: the fire
+    /// moved, for the adaptation reading. All or nothing: with fewer such
+    /// squares than fires nothing changes and 0 comes back, so a reading
+    /// never counts a move that did not happen. Returns how many moved.
+    pub fn move_fires(&mut self) -> usize {
+        let room: Vec<Pos> = self
+            .grid
+            .positions_of(Cell::Empty)
+            .into_iter()
+            .filter(|&p| p != self.pos && !self.fires.iter().any(|&(f, _)| f == p))
+            .collect();
+        if room.len() < self.fires.len() {
+            return 0;
+        }
+        let mut room = room;
+        for fire in &mut self.fires {
+            let i = self.rng.below(room.len());
+            fire.0 = room.swap_remove(i);
+        }
+        self.fires.len()
+    }
+
+    /// Whether the step now under way is in the cold of a fire world.
+    pub fn is_night(&self) -> bool {
+        self.config.fire.is_some_and(|f| f.is_night(self.t))
     }
 
     /// Applies one action and advances time.
@@ -243,8 +346,9 @@ impl Sim {
             Action::Move(dir) => self.walk(self.pos.step(dir)),
             Action::Cry(_) => (Event::Cried, 0, 0),
         };
+        let cold = self.cold_cost();
         let phys = &self.config.physiology;
-        let total_cost = i64::from(phys.basal_cost) + i64::from(cost);
+        let total_cost = i64::from(phys.basal_cost) + i64::from(cost) + i64::from(cold);
         let energy = i64::from(self.energy) - total_cost + i64::from(gain);
         self.energy = energy.clamp(0, i64::from(phys.max_energy)) as u32;
         self.t += 1;
@@ -256,10 +360,62 @@ impl Sim {
         }
         self.turn_season();
         self.regrow();
+        self.burn_on();
         Outcome {
             event,
             energy: self.energy,
             slept,
+        }
+    }
+
+    /// Extra cost this step: night out of warmth.
+    fn cold_cost(&self) -> u32 {
+        match self.config.fire {
+            Some(f) if f.is_night(self.t) && self.warmth_at(self.pos) == 0 => f.cold_cost,
+            _ => 0,
+        }
+    }
+
+    /// Lights a random empty square, never the agent's or a burning one.
+    /// Returns whether one lit.
+    fn light(&mut self) -> bool {
+        let Some(fire) = self.config.fire else {
+            return false;
+        };
+        let room: Vec<Pos> = self
+            .grid
+            .positions_of(Cell::Empty)
+            .into_iter()
+            .filter(|&p| p != self.pos && !self.fires.iter().any(|&(f, _)| f == p))
+            .collect();
+        let Some(p) = self.rng.pick(&room) else {
+            return false;
+        };
+        self.fires.push((p, self.t.saturating_add(fire.burn.get())));
+        true
+    }
+
+    /// Fires burn out, spread to an empty or food square beside them, and a
+    /// new one is lit when the last dies.
+    fn burn_on(&mut self) {
+        let Some(fire) = self.config.fire else {
+            return;
+        };
+        let t = self.t;
+        self.fires.retain(|&(_, out)| out > t);
+        for (p, _) in self.fires.clone() {
+            if fire.spread == 0 || !self.rng.chance(f64::from(fire.spread) / 1000.0) {
+                continue;
+            }
+            let dir = crate::world::Dir::ALL[self.rng.below(4)];
+            let q = p.step(dir);
+            let open = matches!(self.grid.get(q), Cell::Empty | Cell::Food);
+            if open && q != self.pos && !self.fires.iter().any(|&(f, _)| f == q) {
+                self.fires.push((q, t.saturating_add(fire.burn.get())));
+            }
+        }
+        if self.fires.is_empty() {
+            self.light();
         }
     }
 
@@ -394,7 +550,14 @@ impl Sim {
             }
             Cell::Empty | Cell::Food => {
                 self.pos = to;
-                (Event::Moved, phys.move_cost, 0)
+                let burn = self.config.fire.map(|f| f.burn_cost);
+                match burn {
+                    Some(cost) if self.fires.iter().any(|&(f, _)| f == to) => {
+                        self.burns += 1;
+                        (Event::Hurt, phys.move_cost.saturating_add(cost), 0)
+                    }
+                    _ => (Event::Moved, phys.move_cost, 0),
+                }
             }
         }
     }
@@ -664,6 +827,142 @@ mod tests {
     #[test]
     fn more_bands_than_rows_is_refused() {
         assert_eq!(Sim::new(seasonal(13, 10), 0), Err(SimError::BandsOverRows));
+    }
+
+    fn fire_world(f: Fire) -> Sim {
+        let config = Config {
+            fire: Some(f),
+            ..Config::default()
+        };
+        let mut sim = Sim::with_grid(config, Grid::empty(9, 1), Rng::new(1)).expect("room");
+        sim.start = Pos { x: 0, y: 0 };
+        sim.pos = sim.start;
+        sim.fires = vec![(Pos { x: 4, y: 0 }, 1_000)];
+        sim
+    }
+
+    fn fire(spread: u32) -> Fire {
+        Fire {
+            count: NonZeroU32::MIN,
+            burn: NonZeroU64::new(1_000).expect("nonzero"),
+            spread,
+            range: 2,
+            burn_cost: 20,
+            night: NonZeroU64::new(5).expect("nonzero"),
+            cold_cost: 3,
+        }
+    }
+
+    #[test]
+    fn warmth_rises_toward_a_fire_and_is_zero_out_of_range() {
+        let sim = fire_world(fire(0));
+        let w = |x| sim.warmth_at(Pos { x, y: 0 });
+        assert_eq!([w(0), w(1), w(2), w(3), w(4), w(5)], [0, 0, 1, 2, 3, 2]);
+        assert_eq!(
+            Sim::new(Config::default(), 1)
+                .expect("room")
+                .observe()
+                .warmth,
+            0
+        );
+    }
+
+    #[test]
+    fn a_burn_costs_extra_is_counted_and_never_kills() {
+        let mut sim = fire_world(fire(0));
+        sim.pos = Pos { x: 3, y: 0 };
+        sim.energy = 10;
+        let out = sim.step(Action::Move(crate::world::Dir::East));
+        assert_eq!((out.event, sim.burns()), (Event::Hurt, 1));
+        assert!(out.slept, "energy ran out: it slept, as at a hazard");
+        assert_eq!(sim.pos(), sim.start());
+    }
+
+    #[test]
+    fn night_costs_extra_only_out_of_warmth() {
+        let mut sim = fire_world(fire(0));
+        sim.t = 5; // night
+        let cold = sim.step(Action::Rest).energy;
+        assert_eq!(cold, 50 - 1 - 3);
+        sim.t = 5;
+        sim.pos = Pos { x: 3, y: 0 };
+        sim.energy = 50;
+        assert_eq!(sim.step(Action::Rest).energy, 49, "warm: no cold cost");
+        sim.t = 0; // day
+        sim.pos = sim.start;
+        sim.energy = 50;
+        assert_eq!(sim.step(Action::Rest).energy, 49);
+    }
+
+    #[test]
+    fn a_contained_fire_stays_put_then_a_new_one_is_lit() {
+        let mut sim = fire_world(Fire {
+            burn: NonZeroU64::new(3).expect("nonzero"),
+            ..fire(0)
+        });
+        sim.fires = vec![(Pos { x: 4, y: 0 }, 3)];
+        for _ in 0..2 {
+            sim.step(Action::Rest);
+        }
+        assert_eq!(sim.fires(), &[(Pos { x: 4, y: 0 }, 3)]);
+        sim.step(Action::Rest); // burns out; another is lit elsewhere
+        assert_eq!(sim.fires().len(), 1);
+        assert_ne!(sim.fires()[0].0, Pos { x: 4, y: 0 });
+    }
+
+    #[test]
+    fn a_spreading_fire_lights_neighbours_but_never_under_the_agent() {
+        let mut sim = fire_world(fire(1_000));
+        for _ in 0..8 {
+            sim.step(Action::Rest);
+        }
+        assert!(sim.fires().len() > 1);
+        assert!(sim.fires().iter().all(|&(p, _)| p != sim.pos()));
+    }
+
+    /// A 1-row world of `width` squares, the agent at 0, fires at `at`.
+    fn fires_at(width: i32, at: &[(i32, u64)]) -> Sim {
+        let mut sim = fire_world(fire(0));
+        sim.grid = Grid::empty(width, 1);
+        sim.fires = at.iter().map(|&(x, out)| (Pos { x, y: 0 }, out)).collect();
+        sim
+    }
+
+    #[test]
+    fn moving_the_fire_changes_its_footprint_and_keeps_count_and_burn_out() {
+        let mut sim = fires_at(9, &[(4, 700), (5, 900)]);
+        let old: Vec<Pos> = sim.fires().iter().map(|f| f.0).collect();
+        assert_eq!(sim.move_fires(), 2);
+        let now = sim.fires();
+        assert_eq!(now.iter().map(|f| f.1).collect::<Vec<_>>(), [700, 900]);
+        assert!(now.iter().all(|f| !old.contains(&f.0) && f.0 != sim.pos()));
+        assert_ne!(now[0].0, now[1].0);
+    }
+
+    #[test]
+    fn a_sole_eligible_old_square_is_not_a_move() {
+        // Agent on 0, fire on 1: no other square, so nothing can move.
+        let mut sim = fires_at(2, &[(1, 700)]);
+        let before = sim.fires().to_vec();
+        assert_eq!(sim.move_fires(), 0);
+        assert_eq!(sim.fires(), before);
+    }
+
+    #[test]
+    fn too_few_destinations_leave_every_fire_where_it_was() {
+        // Two fires, one free square (the agent holds 0, fires hold 1 and 2).
+        let mut sim = fires_at(4, &[(1, 700), (2, 900)]);
+        let before = sim.fires().to_vec();
+        assert_eq!(sim.move_fires(), 0);
+        assert_eq!(sim.fires(), before);
+    }
+
+    #[test]
+    fn a_world_without_fire_prints_no_fire_state() {
+        let json =
+            serde_json::to_string(&Sim::new(Config::default(), 1).expect("room")).expect("json");
+        assert!(!json.contains("fire") && !json.contains("burns"), "{json}");
+        assert!(!json.contains("warmth"), "{json}");
     }
 
     #[test]

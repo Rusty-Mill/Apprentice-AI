@@ -18,7 +18,7 @@ use crate::home::{self, HOME_STEPS, Place, world};
 use crate::memory::{Memory, Recall, Traffic};
 use crate::model::{Rates, WorldModel, kind};
 use crate::mushroom::Graft;
-use crate::sim::{Config, Event, Outcome, Regrowth, Seasons, Sim, SimError};
+use crate::sim::{Config, Event, Fire, Outcome, Regrowth, Seasons, Sim, SimError};
 use crate::world::{Cell, Pos};
 
 /// The apprentice whose life is measured.
@@ -56,6 +56,39 @@ pub fn seasons() -> Config {
 pub const SEASONS: Seasons = Seasons {
     bands: NonZeroU32::new(3).expect("3 is not zero"),
     length: NonZeroU64::new(250).expect("250 is not zero"),
+};
+
+/// The fire world (docs/fire, card #443): bushes with one contained fire
+/// (stage 1). Off in every default life.
+pub fn fire() -> Config {
+    Config {
+        fire: Some(FIRE),
+        ..bushes()
+    }
+}
+
+/// Fires that spread and die out (stage 2).
+pub fn fire_spreading() -> Config {
+    Config {
+        fire: Some(Fire {
+            burn: NonZeroU64::new(60).expect("60 is not zero"),
+            spread: 15,
+            ..FIRE
+        }),
+        ..bushes()
+    }
+}
+
+/// One fire that holds for 300 steps; warmth two squares out; nights of 100
+/// steps that cost 2 a step out of warmth; a burn costs 20 more.
+pub const FIRE: Fire = Fire {
+    count: NonZeroU32::new(1).expect("1 is not zero"),
+    burn: NonZeroU64::new(300).expect("300 is not zero"),
+    spread: 0,
+    range: 2,
+    burn_cost: 20,
+    night: NonZeroU64::new(100).expect("100 is not zero"),
+    cold_cost: 2,
 };
 
 pub fn barren() -> Config {

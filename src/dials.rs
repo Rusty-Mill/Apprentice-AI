@@ -287,6 +287,7 @@ impl Dials {
             physiology: self.physiology(),
             regrowth,
             seasons: base.seasons,
+            fire: base.fire,
         }
     }
 
