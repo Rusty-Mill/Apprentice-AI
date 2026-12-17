@@ -15,7 +15,7 @@ scaffolding helps (D7, D28). README.md has the module map.
 |---|---|---|---|---|---|
 | World, body, energy | README.md, docs/energy | src/world.rs, body.rs, sim.rs | baileyrd | stable | this one |
 | Planner and drives (revisit) | docs/revisit, docs/decline, docs/sweep (deleted fix) | src/apprentice.rs | baileyrd | active | this one |
-| Memory: diary, maps, sleep, gate | docs/p4, docs/gate, docs/sleep, docs/sleep-net, docs/fair-mix, docs/rare, docs/dream (design, D209-D215; build next, off by default, D213) | src/memory.rs | baileyrd | active | this one |
+| Memory: diary, maps, sleep, gate | docs/p4, docs/gate, docs/sleep, docs/sleep-net, docs/fair-mix, docs/rare, docs/dream (built off by default, marks pinned, not yet run; D209-D215) | src/memory.rs | baileyrd | active | this one |
 | Patterns (slowest memory) | docs/patterns, docs/patterns-net, docs/counting, docs/evidence, docs/unlearn | src/patterns.rs, network.rs | baileyrd | active | this one |
 | Home test, recognition | docs/home, docs/recognition, docs/excuse, docs/home-extras | src/home.rs, life.rs | baileyrd | active | this one |
 | Mentor, language, trust, peers | docs/mentor, docs/lessons, docs/language, docs/trust, docs/peers | src/mentor.rs, peer.rs, lessons.rs | baileyrd | parked (D4; needs-only caregiver allowed, D44) | this one |

@@ -15,7 +15,7 @@ use crate::apprentice::{Apprentice, Drives};
 use crate::episode::{Port, RunError, Step, Watch, run, run_agent};
 use crate::hippo::Hippo;
 use crate::home::{self, HOME_STEPS, Place, world};
-use crate::memory::{Memory, Recall, Traffic};
+use crate::memory::{Dream, Memory, Recall, Traffic};
 use crate::model::{Rates, WorldModel, kind};
 use crate::mushroom::Graft;
 use crate::sim::{Config, Event, Outcome, Regrowth, Seasons, Sim, SimError};
@@ -449,7 +449,12 @@ pub struct Setting {
 impl Setting {
     /// A fresh apprentice for a life on `seed`.
     pub fn mind(self, seed: u64) -> Learner {
-        let memory = Memory::new(Rates::default(), self.recall);
+        // Dreams draw from their own stream, set per life (D214).
+        let recall = Recall {
+            dream: self.recall.dream.map(|d| Dream { seed, ..d }),
+            ..self.recall
+        };
+        let memory = Memory::new(Rates::default(), recall);
         let mind = Apprentice::with_model(self.drives, memory, seed);
         // The clone forecast needs its maker (docs/hippo step 2, D181).
         let mind = match self.recall.clone_prior {
@@ -601,6 +606,25 @@ mod tests {
     use super::*;
     use crate::body::{Action, Observation, Said};
     use crate::episode::Phase;
+
+    #[test]
+    fn each_life_dreams_from_its_own_seed_and_dreaming_is_off_by_default() {
+        let dreaming = Setting::from(Recall {
+            dream: Some(Dream::default()),
+            ..Recall::default()
+        });
+        let seed = |s: u64| dreaming.mind(s).model().recall().dream.map(|d| d.seed);
+        assert_eq!(seed(7), Some(7));
+        assert_eq!(seed(8), Some(8));
+        assert_eq!(
+            Setting::from(Recall::default())
+                .mind(7)
+                .model()
+                .recall()
+                .dream,
+            None
+        );
+    }
 
     #[test]
     fn the_default_mind_is_the_judged_mushroom_arm() {

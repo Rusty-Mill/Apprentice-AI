@@ -1,10 +1,12 @@
 # Dreaming: practice runs made from what it already knows
 
-**Status: design (this PR, docs only); build next.** Nano said yes to
-drafting it (voice, 2026-12-17), then chose to build straight away and merge
-this design as written (D213). This PR adds no code, default flips or seeds;
-the build PR follows, off by default (D214). Umbrella card: #707 (wake/sleep
-loop); sleep work sits inside the brain design (#1596, docs/brain).
+**Status: built, off by default (`Recall::dream: None`); not yet run.**
+Nano said yes to drafting it (voice, 2026-12-17), then chose to build
+straight away and merge the design as written (D213). The build (D214)
+adds the code, unit tests, `bin dream` and the pinned marks below; no seeds
+are spent. Turning it on by default is its own later PR with Nano's OK
+(D1). Umbrella card: #707 (wake/sleep loop); sleep work sits inside the
+brain design (#1596, docs/brain).
 Decisions: D209-D215; open items Q45-Q48.
 
 ## Why
@@ -127,9 +129,20 @@ A, and compare its first-sighting loss on A's squares before and after B.
 `bin dream`; if it shows no forgetting, splices (mark 2) still have to earn
 their keep.
 
-Draft marks, pinned in the build PR before any run (D13). Arms: **N**
+Marks, **pinned in the build PR before any run (D13)**. Arms: **N**
 today's default, **R** dreams without splices, **D** dreams with splices;
 paired seed by seed, read from the 90% interval (D12, `apprentice::judge`).
+All come from `bin dream` (`cargo run --release --bin dream`), which prints
+each verdict:
+
+- Mark 1's measure, `back_a_loss`: a fresh apprentice lives the first two
+  upbringing worlds before a bush test (`life::upbringing`), A then B, then
+  A again, `WORLD_STEPS` each; log-loss per first sighting (nats) in the
+  stay back in A.
+- Mark 2's measure, `new_world_loss`: the same log-loss in the bush test
+  world of `life::life`, which the apprentice has never seen.
+- Mark 3's measures: `life::life`'s home test wrong answers after 100 steps
+  (`home.0`), bush test sleeps per 1,000 steps and barren test sleeps.
 
 1. **Forgets less.** First-sighting loss back in world A, D against N: at
    most -3%.
@@ -140,7 +153,8 @@ paired seed by seed, read from the 90% interval (D12, `apprentice::judge`).
    +10%, D against N.
 
 Reported, not judged: dreams per sleep, splices per dream, share of
-dreamed squares filtered out, run time.
+dreamed squares filtered out (all from the A, B, back-to-A life;
+`Memory::dreams`), run time.
 
 Seeds: tune on spent 101-110 only, one knob at a time; judge once on a
 fresh block only with Nano's OK (next fresh 5501+). Under D151 a miss means

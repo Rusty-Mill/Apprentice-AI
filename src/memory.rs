@@ -64,6 +64,7 @@ use crate::model::{
     Belief, PredictiveCoding, Rates, WorldModel, error, kind, most_likely, one_hot,
 };
 use crate::patterns::{Last, PatternNet, Patterns, group_start};
+use crate::rng::Rng;
 use crate::world::{Cell, Pos};
 
 /// How the memory consolidates, forgets and recognises contexts.
@@ -127,7 +128,73 @@ pub struct Recall {
     /// The hippocampus's forecast as a soft prior for squares the map has
     /// never seen (card #1185 step 2, D181); `None` keeps today's belief.
     pub clone_prior: Option<ClonePrior>,
+    /// Dreams in full sleeps that teach the completion net (docs/dream,
+    /// D209-D215); `None`, the default, dreams nothing.
+    pub dream: Option<Dream>,
 }
+
+/// Dreaming (docs/dream): short walks through believed maps, made only of
+/// squares some map really saw, that teach the completion net at a share
+/// of its waking rate. No other store learns from them (D211).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dream {
+    /// Dreams per full sleep.
+    pub per_sleep: usize,
+    /// Squares visited per dream.
+    pub length: usize,
+    /// Share of dreams from a map other than the one lived in today.
+    pub elsewhere: f64,
+    /// Chance per step of jumping to a matching place in another map.
+    pub splice: f64,
+    /// Least confidence in a dreamed square's most likely kind for it to
+    /// teach.
+    pub sure: f64,
+    /// Dream rate as a share of the waking rate.
+    pub weight: f64,
+    /// Seed of the dream's own random stream; [`crate::life::Setting`]
+    /// sets it per life, so arms pair seed by seed (D214).
+    pub seed: u64,
+}
+
+impl Default for Dream {
+    /// The start values in docs/dream (D210).
+    fn default() -> Self {
+        Self {
+            per_sleep: 8,
+            length: 8,
+            elsewhere: 0.75,
+            splice: 0.25,
+            sure: 0.8,
+            weight: 0.5,
+            seed: 0,
+        }
+    }
+}
+
+/// What dreaming did, kept apart from [`Traffic`] so its `Debug`, and the
+/// goldens built on it, stay as they are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Dreams {
+    /// Full sleeps that dreamed.
+    pub sleeps: u64,
+    /// Walks made.
+    pub walks: u64,
+    /// Squares visited.
+    pub squares: u64,
+    /// Visited squares that passed the filter.
+    pub kept: u64,
+    /// Kept squares the net learned from; the rest were over the cap.
+    pub taught: u64,
+    /// Jumps to a matching place in another map.
+    pub splices: u64,
+}
+
+/// Salt for the dream's stream, so it never repeats another of the seed's.
+const DREAM_SALT: u64 = 0xD2EA_4D2E_A45E_ED01;
+
+/// A dreamed teaching sample: the eight neighbours' beliefs, and the
+/// square's belief as a soft target.
+type Dreamed = ([Option<Belief>; 8], Belief);
 
 /// How far the hippocampus's forecast moves the belief at unseen squares.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -266,6 +333,7 @@ impl Recall {
             landmarks: None,
             completion: None,
             clone_prior: None,
+            dream: None,
         }
     }
 
@@ -545,6 +613,12 @@ pub struct Memory {
     traffic: Traffic,
     /// The forecast of the view being sensed, for this step only (step 2).
     hint: Option<(Pos, [Belief; 9], f64)>,
+    /// The dream's own random stream, with dreaming on.
+    dreamer: Option<Rng>,
+    /// First sightings the completion net learned from since the last full
+    /// sleep: the most dreamed samples the next one teaches (D210).
+    awake: u64,
+    dreams: Dreams,
 }
 
 /// Patterns as at birth.
@@ -585,6 +659,9 @@ impl Memory {
             offered: 0,
             traffic: Traffic::default(),
             hint: None,
+            dreamer: recall.dream.map(|d| Rng::new(d.seed ^ DREAM_SALT)),
+            awake: 0,
+            dreams: Dreams::default(),
         }
     }
 
@@ -602,11 +679,19 @@ impl Memory {
         self.t = old.t;
         self.owed = old.owed;
         self.traffic = old.traffic;
+        self.dreamer = old.dreamer;
+        self.awake = old.awake;
+        self.dreams = old.dreams;
     }
 
     /// What it did with its sightings so far.
     pub fn traffic(&self) -> Traffic {
         self.traffic
+    }
+
+    /// What dreaming did so far.
+    pub fn dreams(&self) -> Dreams {
+        self.dreams
     }
 
     /// What the map and diary believe about a neighbour; `None` if unseen.
@@ -1001,6 +1086,188 @@ impl Memory {
     }
 }
 
+impl Memory {
+    /// Dreams after a full sleep's consolidation: walks the maps, then
+    /// teaches the completion net what passed the filter, at most as many
+    /// samples as it learned from first sightings since the last full sleep.
+    fn dream(&mut self, cfg: Dream, lived: usize, today: &HashSet<Pos>) {
+        let cap = std::mem::take(&mut self.awake);
+        let (Some(rng), Some(net)) = (&mut self.dreamer, &mut self.completer) else {
+            return;
+        };
+        let mut night = Night {
+            maps: &self.contexts,
+            cfg,
+            lived,
+            today,
+            places: None,
+        };
+        let mut samples = Vec::new();
+        for _ in 0..cfg.per_sleep {
+            night.walk(rng, &mut samples, &mut self.dreams);
+        }
+        self.dreams.sleeps += 1;
+        let room = usize::try_from(cap).unwrap_or(usize::MAX);
+        for (around, target) in samples.iter().take(room) {
+            net.learn_weighted(around, target, cfg.weight);
+            self.dreams.taught += 1;
+        }
+    }
+}
+
+/// Known squares of `map`, in a fixed order (its store is a hash map).
+fn sorted(map: &PredictiveCoding) -> Vec<Pos> {
+    let mut known: Vec<Pos> = map.known().collect();
+    known.sort_by_key(|p| (p.y, p.x));
+    known
+}
+
+/// The most likely kind of each square of the 3x3 around `at`, row by row;
+/// `None` unless `map` knows all nine.
+fn signature(map: &PredictiveCoding, at: Pos) -> Option<[usize; 9]> {
+    let mut sig = [0; 9];
+    for (i, s) in (0i32..).zip(sig.iter_mut()) {
+        let p = at.shift(i % 3 - 1, i / 3 - 1);
+        if !map.knows(p) {
+            return None;
+        }
+        *s = kind(most_likely(&map.predict(p))?);
+    }
+    Some(sig)
+}
+
+/// Places (map, square) by the signature of their 3x3.
+type Places = HashMap<[usize; 9], Vec<(usize, Pos)>>;
+
+/// Every place of every map with a full 3x3, by its signature.
+fn index(maps: &[Context]) -> Places {
+    let mut places = Places::new();
+    for (i, ctx) in maps.iter().enumerate() {
+        for at in sorted(&ctx.map) {
+            if let Some(sig) = signature(&ctx.map, at) {
+                places.entry(sig).or_default().push((i, at));
+            }
+        }
+    }
+    places
+}
+
+/// One night's dreams over the maps, which it only reads.
+struct Night<'a> {
+    maps: &'a [Context],
+    cfg: Dream,
+    /// The map lived in today.
+    lived: usize,
+    /// Squares this sleep consolidated into `lived`.
+    today: &'a HashSet<Pos>,
+    /// Places by signature, built at the first splice.
+    places: Option<Places>,
+}
+
+impl Night<'_> {
+    /// One walk; its kept samples go to `out`.
+    fn walk(&mut self, rng: &mut Rng, out: &mut Vec<Dreamed>, counts: &mut Dreams) {
+        let m = self.pick_map(rng);
+        let Some(start) = self.start(rng, m) else {
+            return;
+        };
+        let (mut m, mut at) = (m, start);
+        counts.walks += 1;
+        for step in 0..self.cfg.length {
+            if step > 0 {
+                if self.cfg.splice > 0.0
+                    && rng.chance(self.cfg.splice)
+                    && let Some(there) = self.splice(rng, m, at)
+                {
+                    (m, at) = there;
+                    counts.splices += 1;
+                }
+                let map = &self.maps[m].map;
+                let next: Vec<Pos> = Completer::neighbours(at)
+                    .into_iter()
+                    .filter(|&p| map.knows(p))
+                    .collect();
+                let Some(p) = rng.pick(&next) else { break };
+                at = p;
+            }
+            counts.squares += 1;
+            if let Some(s) = self.sample(m, at) {
+                counts.kept += 1;
+                out.push(s);
+            }
+        }
+    }
+
+    /// The map a dream is set in: with chance `elsewhere` one not lived in
+    /// today that knows a square, if there is one; else today's.
+    fn pick_map(&self, rng: &mut Rng) -> usize {
+        let others: Vec<usize> = (0..self.maps.len())
+            .filter(|&i| i != self.lived && self.maps[i].map.known().next().is_some())
+            .collect();
+        if others.is_empty() || !rng.chance(self.cfg.elsewhere) {
+            return self.lived;
+        }
+        rng.pick(&others).unwrap_or(self.lived)
+    }
+
+    /// A known square of map `m`, the stiffer the likelier; `None` if it
+    /// knows none.
+    fn start(&self, rng: &mut Rng, m: usize) -> Option<Pos> {
+        let ctx = &self.maps[m];
+        let weight = |p: &Pos| 1 + u64::from(ctx.stiffness.get(p).copied().unwrap_or(0));
+        let known = sorted(&ctx.map);
+        let total: u64 = known.iter().map(weight).sum();
+        if total == 0 {
+            return None;
+        }
+        let mut r = rng.next_u64() % total;
+        for p in known {
+            let w = weight(&p);
+            if r < w {
+                return Some(p);
+            }
+            r -= w;
+        }
+        None
+    }
+
+    /// A place in another map whose 3x3 matches `at`'s in map `m` exactly.
+    fn splice(&mut self, rng: &mut Rng, m: usize, at: Pos) -> Option<(usize, Pos)> {
+        let sig = signature(&self.maps[m].map, at)?;
+        let maps = self.maps;
+        let places = self.places.get_or_insert_with(|| index(maps));
+        let there: Vec<(usize, Pos)> = places
+            .get(&sig)?
+            .iter()
+            .copied()
+            .filter(|&(i, _)| i != m)
+            .collect();
+        rng.pick(&there)
+    }
+
+    /// `at` in map `m` as a teaching sample, if it passes the filter (D211):
+    /// all eight neighbours known, its most likely kind at least `sure`, and
+    /// not in today's diary when `m` is today's map.
+    fn sample(&self, m: usize, at: Pos) -> Option<Dreamed> {
+        if m == self.lived && self.today.contains(&at) {
+            return None;
+        }
+        let map = &self.maps[m].map;
+        let target = map.predict(at);
+        if target.iter().copied().fold(0.0, f64::max) < self.cfg.sure {
+            return None;
+        }
+        let mut around = [None; 8];
+        for (slot, p) in around.iter_mut().zip(Completer::neighbours(at)) {
+            if !map.knows(p) {
+                return None;
+            }
+            *slot = Some(map.predict(p));
+        }
+        Some((around, target))
+    }
+}
+
 impl WorldModel for Memory {
     fn observe_with(&mut self, obs: &Observation, mut each: impl FnMut(Pos, Cell, f64)) -> f64 {
         let squares = obs.view.len() as f64;
@@ -1039,6 +1306,7 @@ impl WorldModel for Memory {
             let around = self.surroundings(at);
             if let Some(c) = &mut self.completer {
                 c.learn(&around, &target);
+                self.awake += 1;
             }
         }
         let fast =
@@ -1105,7 +1373,13 @@ impl WorldModel for Memory {
     }
 
     fn sleep(&mut self) {
+        let Some(cfg) = self.recall.dream.filter(|_| self.completer.is_some()) else {
+            return self.consolidate();
+        };
+        let lived = self.active;
+        let today: HashSet<Pos> = self.diary[..self.settled().0].iter().map(|e| e.0).collect();
         self.consolidate();
+        self.dream(cfg, lived, &today);
     }
 
     fn fed(&mut self, at: Pos) {
@@ -1870,5 +2144,230 @@ mod tests {
             Some(Some(Cell::Wall))
         );
         assert_eq!(m.recalls(1, nw), None);
+    }
+
+    fn dreamer(dream: Option<Dream>, completion: bool) -> Memory {
+        let recall = Recall {
+            replay_budget: None,
+            dream,
+            completion: completion.then(CompletionNet::default),
+            ..Recall::default()
+        };
+        Memory::new(Rates::default(), recall)
+    }
+
+    /// Views over the 5x5 around `centre`, `passes` times: its inner 3x3
+    /// has all eight neighbours seen.
+    fn patch(m: &mut Memory, centre: Pos, passes: usize) {
+        for _ in 0..passes {
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    m.observe(&at(centre.shift(dx, dy), corner()));
+                }
+            }
+        }
+    }
+
+    const FAR: Pos = Pos { x: 40, y: 40 };
+
+    /// A day at home, a sleep, a glimpse far off, a sleep: the second
+    /// sleep dreams of home, which it did not see today.
+    fn two_days(m: &mut Memory) {
+        patch(m, ORIGIN, 4);
+        m.sleep();
+        m.observe(&at(FAR, corner()));
+        m.sleep();
+    }
+
+    /// A map that has learned `cells`, `times` replays each.
+    fn painted(cells: &[(Pos, Cell)], times: usize) -> Context {
+        let rates = Rates {
+            sensory: 0.2,
+            ..Rates::default()
+        };
+        let mut ctx = Context::new(PredictiveCoding::new(rates));
+        for &(p, c) in cells {
+            for _ in 0..times {
+                ctx.map.learn(p, c);
+            }
+        }
+        ctx
+    }
+
+    /// The 3x3 around `centre`: walls, with `middle` in the middle.
+    fn ring(centre: Pos, middle: Cell) -> Vec<(Pos, Cell)> {
+        (-1..=1)
+            .flat_map(|dy| (-1..=1).map(move |dx| (dx, dy)))
+            .map(|(dx, dy)| {
+                let kind = if (dx, dy) == (0, 0) {
+                    middle
+                } else {
+                    Cell::Wall
+                };
+                (centre.shift(dx, dy), kind)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn dreaming_is_off_by_default_and_starts_at_the_design_values() {
+        assert_eq!(Recall::default().dream, None);
+        assert_eq!(Recall::all_entries().dream, None);
+        let d = Dream::default();
+        assert_eq!((d.per_sleep, d.length), (8, 8));
+        assert_eq!(
+            (d.elsewhere, d.splice, d.sure, d.weight),
+            (0.75, 0.25, 0.8, 0.5)
+        );
+    }
+
+    #[test]
+    fn dreams_teach_the_completion_net_and_nothing_else() {
+        let mut on = dreamer(Some(Dream::default()), true);
+        let mut off = dreamer(None, true);
+        two_days(&mut on);
+        two_days(&mut off);
+        assert!(on.dreams().taught > 0, "{:?}", on.dreams());
+        assert_ne!(on.completer, off.completer, "the net learned");
+        assert_eq!(on.contexts.len(), off.contexts.len());
+        for (a, b) in on.contexts.iter().zip(&off.contexts) {
+            assert_eq!(a.map, b.map, "maps untouched");
+            assert_eq!(a.stiffness, b.stiffness, "stiffness untouched");
+            assert_eq!(a.seen, b.seen);
+        }
+        assert_eq!(on.patterns, off.patterns, "patterns untouched");
+        assert_eq!(on.kept, off.kept);
+        assert_eq!(on.traffic, off.traffic);
+        assert_eq!(on.diary.len(), off.diary.len());
+    }
+
+    #[test]
+    fn dreams_never_outweigh_the_first_sightings_since_the_last_full_sleep() {
+        let mut m = dreamer(Some(Dream::default()), true);
+        patch(&mut m, ORIGIN, 4);
+        m.sleep();
+        let first = m.dreams();
+        m.observe(&at(FAR, corner()));
+        m.sleep();
+        let second = m.dreams().taught - first.taught;
+        assert!(second > 0);
+        assert!(
+            second <= 9,
+            "one far view: nine first sightings, {second} taught"
+        );
+        m.sleep();
+        assert_eq!(
+            m.dreams().taught - first.taught,
+            second,
+            "nothing seen since"
+        );
+        assert_eq!(m.dreams().sleeps, 3);
+    }
+
+    #[test]
+    fn without_the_completion_net_it_dreams_nothing_and_draws_nothing() {
+        let mut m = dreamer(Some(Dream::default()), false);
+        two_days(&mut m);
+        assert_eq!(m.dreams(), Dreams::default());
+        assert_eq!(m.dreamer, Some(Rng::new(DREAM_SALT)));
+    }
+
+    #[test]
+    fn a_dreamed_square_teaches_only_if_sure_fully_seen_and_not_from_today() {
+        let mut cells = ring(ORIGIN, Cell::Empty);
+        cells.push((Pos { x: 9, y: 9 }, Cell::Wall));
+        let sure = painted(&cells, 20);
+        let unsure = painted(&ring(ORIGIN, Cell::Empty), 1);
+        let maps = [sure, unsure];
+        let today = HashSet::from([ORIGIN]);
+        let none = HashSet::new();
+        let night = |lived, today| Night {
+            maps: &maps,
+            cfg: Dream::default(),
+            lived,
+            today,
+            places: None,
+        };
+        let (around, target) = night(0, &none).sample(0, ORIGIN).expect("passes");
+        assert_eq!(most_likely(&target), Some(Cell::Empty), "a soft target");
+        assert!(target[kind(Cell::Empty)] < 1.0);
+        assert!(
+            around
+                .iter()
+                .all(|b| b.is_some_and(|b| most_likely(&b) == Some(Cell::Wall)))
+        );
+        assert!(night(0, &today).sample(0, ORIGIN).is_none(), "seen today");
+        assert!(
+            night(1, &today).sample(0, ORIGIN).is_some(),
+            "today is another map's"
+        );
+        assert!(
+            night(0, &none).sample(0, Pos { x: 9, y: 9 }).is_none(),
+            "neighbours unseen"
+        );
+        assert!(night(0, &none).sample(1, ORIGIN).is_none(), "not sure");
+    }
+
+    #[test]
+    fn a_splice_jumps_only_to_an_exact_match_in_another_map() {
+        let (here, twin, odd) = (
+            Pos { x: 30, y: 30 },
+            Pos { x: 10, y: 10 },
+            Pos { x: 20, y: 20 },
+        );
+        let mut home = ring(ORIGIN, Cell::Empty);
+        home.extend(ring(here, Cell::Empty));
+        let mut other = ring(twin, Cell::Empty);
+        other.extend(ring(odd, Cell::Food));
+        let maps = [painted(&home, 20), painted(&other, 20)];
+        let today = HashSet::new();
+        let mut night = Night {
+            maps: &maps,
+            cfg: Dream::default(),
+            lived: 0,
+            today: &today,
+            places: None,
+        };
+        let mut rng = Rng::new(1);
+        for _ in 0..20 {
+            assert_eq!(night.splice(&mut rng, 0, ORIGIN), Some((1, twin)));
+        }
+        assert_eq!(
+            night.splice(&mut rng, 1, odd),
+            None,
+            "no match anywhere else"
+        );
+        assert_eq!(
+            night.splice(&mut rng, 0, Pos { x: 9, y: 9 }),
+            None,
+            "not fully seen"
+        );
+    }
+
+    #[test]
+    fn dreams_walk_and_splice_between_maps() {
+        let mut home = ring(ORIGIN, Cell::Empty);
+        home.extend(ring(Pos { x: 2, y: 0 }, Cell::Empty));
+        let other = ring(Pos { x: 10, y: 10 }, Cell::Empty);
+        let maps = [painted(&home, 20), painted(&other, 20)];
+        let today = HashSet::new();
+        let mut night = Night {
+            maps: &maps,
+            cfg: Dream {
+                splice: 1.0,
+                ..Dream::default()
+            },
+            lived: 1,
+            today: &today,
+            places: None,
+        };
+        let (mut rng, mut out, mut counts) = (Rng::new(3), Vec::new(), Dreams::default());
+        for _ in 0..40 {
+            night.walk(&mut rng, &mut out, &mut counts);
+        }
+        assert_eq!(counts.walks, 40);
+        assert!(counts.splices > 0, "{counts:?}");
+        assert!(counts.kept > 0 && counts.kept <= counts.squares);
+        assert_eq!(out.len() as u64, counts.kept);
     }
 }
