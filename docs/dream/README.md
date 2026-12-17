@@ -1,10 +1,11 @@
 # Dreaming: practice runs made from what it already knows
 
-**Status: design, docs only.** Nano said yes to drafting it (voice,
-2026-12-17). No code, no default flips, no seeds. Building waits on his
-yes; see Open questions 1. Umbrella card: #707 (wake/sleep loop); sleep work
-sits inside the brain design (#1596, docs/brain). Decisions: D209-D212;
-open items Q45-Q48.
+**Status: design (this PR, docs only); build next.** Nano said yes to
+drafting it (voice, 2026-12-17), then chose to build straight away and merge
+this design as written (D213). This PR adds no code, default flips or seeds;
+the build PR follows, off by default (D214). Umbrella card: #707 (wake/sleep
+loop); sleep work sits inside the brain design (#1596, docs/brain).
+Decisions: D209-D215; open items Q45-Q48.
 
 ## Why
 
@@ -118,12 +119,13 @@ from its own dream.
 
 ## How to judge it
 
-Step 0, before any build (a preview on spent seeds 101-110, no verdict):
-does the completion net forget? Raise it in world A, then B, then back to
+Step 0, a preview on spent seeds 101-110 with no verdict, gating nothing
+(D213, D215): does the completion net forget? Raise it in world A, then B, then back to
 A, and compare its first-sighting loss on A's squares before and after B.
 `Memory` already counts first sightings and their loss (`traffic.firsts`,
-`traffic.first_loss_milli`). If it does not forget, splices alone have to
-earn the build (Open questions 1).
+`traffic.first_loss_milli`). It is mark 1's harness, arm N, built in
+`bin dream`; if it shows no forgetting, splices (mark 2) still have to earn
+their keep.
 
 Draft marks, pinned in the build PR before any run (D13). Arms: **N**
 today's default, **R** dreams without splices, **D** dreams with splices;
@@ -148,7 +150,8 @@ in its own flip PR (D1).
 ## Settings (off by default)
 
 `Recall::dream: Option<Dream>`, default `None`, byte-identical when off
-(D30). Its random draws come only when it is on.
+(D30). Its random draws come only when it is on, from its own stream; with
+`completion` off it does nothing.
 
 | Field | Start value | Meaning |
 |---|---|---|
@@ -158,16 +161,17 @@ in its own flip PR (D1).
 | `splice` | 0.25 | chance per step of jumping to a matching place in another map |
 | `sure` | 0.8 | least confidence for a dreamed square to teach |
 | `weight` | 0.5 | dream rate as a share of the waking rate |
+| `seed` | set per life by the bin | the dream's own random stream, so arms pair seed by seed (D214) |
 
 ## Open questions
 
-1. **When to build (Nano's call).** Nano on #707, 2026-12-10: "keep #707
-   open as umbrella, build nothing ... Replay/sleep build only if the #1165
-   judge ... shows forgetting stiffness doesn't fix." That judge measures
-   the clone learner across facing stages, not the completion net. D151
-   says brain pieces go on once they break nothing. Run step 0 first and
-   decide on its result (recommended: cheap, and inside the #707 ruling),
-   or build now, off by default, and let the marks decide?
+1. ~~**When to build (Nano's call).**~~ **Resolved (D213):** Nano chose
+   to build now, off by default, and let the marks decide ("So, build
+   straight away and yes, merge it", voice 2026-12-17). Step 0 stays as a
+   preview reading that gates nothing (D215). This supersedes, for dreaming
+   only, his #707 hold of 2026-12-10 ("build nothing ... Replay/sleep build
+   only if the #1165 judge ... shows forgetting stiffness doesn't fix"); the
+   build PR's contents are D214.
 2. **Clone learner (Q45).** Should dreamed walks also teach the clone
    learner (next view from view and move)? Left out of v1 because it is a
    world model too, and dreams carry the map's biases into it.
@@ -191,4 +195,4 @@ in its own flip PR (D1).
 | D151 brain rule | agrees: on from birth, judged on lasting learning and forgetting |
 | D208 (PR #108), all regions on | agrees: no stage gate |
 | #707 prompt and 2026-11-03 note (not Nano's ruling), replay real transitions first | partly departs: squares are all real sightings, but splices make layouts never seen; mark 2 (R against D) isolates them |
-| #707 ruling, Nano 2026-12-10, build nothing yet | agrees: design only; building is Open questions 1 |
+| #707 ruling, Nano 2026-12-10, build nothing yet | superseded for dreaming by D213 (Nano, 2026-12-17: build now, off by default); still holds for other #707 work |
