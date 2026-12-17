@@ -24,8 +24,8 @@ runs/dream). Living refuses any seed outside the spent tuning block
 --merge DIR reports from the shard files under DIR, strictly; --expect
 requires exactly the seeds FROM..=TO.";
 
-/// The only seeds this bin may live: the spent tuning block (docs/dream).
-const TUNING: RangeInclusive<u64> = 101..=110;
+/// The spent tuning seeds this bin may live (docs/dream), as in `bin fire`.
+const SPENT: RangeInclusive<u64> = 101..=110;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -82,7 +82,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
 /// Refuses a run that would live any seed outside the spent tuning block,
 /// so no fresh seed is spent by a flag (D14). Merging is not living.
 fn tuning_only(seeds: &[u64]) -> Result<(), String> {
-    match seeds.iter().find(|s| !TUNING.contains(s)) {
+    match seeds.iter().find(|s| !SPENT.contains(s)) {
         Some(&seed) => Err(outside(seed)),
         None => Ok(()),
     }
@@ -91,8 +91,8 @@ fn tuning_only(seeds: &[u64]) -> Result<(), String> {
 fn outside(seed: u64) -> String {
     format!(
         "seed {seed} is outside the spent tuning block {}-{}; a fresh block needs Nano's OK (D14)",
-        TUNING.start(),
-        TUNING.end()
+        SPENT.start(),
+        SPENT.end()
     )
 }
 

@@ -332,7 +332,10 @@ impl Recall {
             net_boost: None,
             landmarks: None,
             completion: None,
-            clone_prior: None,
+            clone_prior: Some(ClonePrior {
+                weight: 0.5,
+                floor: 0.0,
+            }),
             dream: None,
         }
     }
@@ -988,6 +991,7 @@ impl Memory {
         for (s, w) in order {
             self.teach(s, w);
         }
+        self.patterns.end_sleep();
         if replay.is_some() {
             for s in today.iter().step_by(KEEP_EVERY).filter_map(sample) {
                 self.keep(s);
@@ -1427,6 +1431,7 @@ mod tests {
 
     fn at(offset: Pos, view: [Cell; VIEW * VIEW]) -> Observation {
         Observation {
+            warmth: 0,
             view,
             energy: 50,
             offset,
@@ -1479,7 +1484,13 @@ mod tests {
         let mut unsure = with_prior(0.5, 0.5);
         unsure.hint(ORIGIN, &WALLS, 0.2);
         assert_eq!(unsure.predict(ORIGIN), base);
-        let mut off = memory();
+        let mut off = Memory::new(
+            Rates::default(),
+            Recall {
+                clone_prior: None,
+                ..Recall::default()
+            },
+        );
         off.hint(ORIGIN, &WALLS, 1.0);
         assert_eq!(
             off.predict(ORIGIN),

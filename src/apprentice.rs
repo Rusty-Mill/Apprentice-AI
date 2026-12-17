@@ -1002,6 +1002,7 @@ mod tests {
 
     fn obs(view: [Cell; VIEW * VIEW], energy: u32) -> Observation {
         Observation {
+            warmth: 0,
             view,
             energy,
             offset: ORIGIN,
@@ -1189,6 +1190,7 @@ mod tests {
             let mut v = [Cell::Empty; VIEW * VIEW];
             v[Observation::CENTER] = Cell::Food;
             a.model.observe(&Observation {
+                warmth: 0,
                 view: v,
                 energy: 20,
                 offset: food,
