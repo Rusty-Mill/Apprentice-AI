@@ -4,6 +4,7 @@
 //! (D13); a miss means fix the piece, not drop it (D151).
 
 use std::fs;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
@@ -18,9 +19,13 @@ usage: dream [--seeds N] [--from SEED | --list A,B-C] [--out DIR] | --merge DIR 
 Lives each seed three times (N no dreams, R dreams without splices, D dreams
 with splices) and prints each mark's paired change with its 90% interval.
 Defaults: seeds 101..110 (spent tuning seeds). Writes DIR/dream.csv (default
-runs/dream). --merge DIR reports from the shard files under DIR, strictly;
---expect requires exactly the seeds FROM..=TO. A fresh block needs Nano's OK
-(D14, D212).";
+runs/dream). Living refuses any seed outside the spent tuning block
+101-110, before any work; a fresh block needs Nano's OK (D14, D212).
+--merge DIR reports from the shard files under DIR, strictly; --expect
+requires exactly the seeds FROM..=TO.";
+
+/// The only seeds this bin may live: the spent tuning block (docs/dream).
+const TUNING: RangeInclusive<u64> = 101..=110;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -32,7 +37,7 @@ struct Args {
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
-    let (mut count, mut from, mut list) = (10, 101, None);
+    let (mut count, mut from, mut list): (u64, u64, _) = (10, 101, None);
     let mut out = PathBuf::from("runs/dream");
     let (mut merge, mut expect) = (None, None);
     let mut it = args.iter();
@@ -56,13 +61,39 @@ fn parse(args: &[String]) -> Result<Args, String> {
     if count == 0 {
         return Err("--seeds must be positive".into());
     }
-    let seeds = list.unwrap_or_else(|| (from..from + count).collect());
+    let seeds = match list {
+        Some(list) => list,
+        None => {
+            let end = from.checked_add(count).ok_or_else(|| outside(from))?;
+            (from..end).collect()
+        }
+    };
+    if merge.is_none() {
+        tuning_only(&seeds)?;
+    }
     Ok(Args {
         seeds,
         out,
         merge,
         expect,
     })
+}
+
+/// Refuses a run that would live any seed outside the spent tuning block,
+/// so no fresh seed is spent by a flag (D14). Merging is not living.
+fn tuning_only(seeds: &[u64]) -> Result<(), String> {
+    match seeds.iter().find(|s| !TUNING.contains(s)) {
+        Some(&seed) => Err(outside(seed)),
+        None => Ok(()),
+    }
+}
+
+fn outside(seed: u64) -> String {
+    format!(
+        "seed {seed} is outside the spent tuning block {}-{}; a fresh block needs Nano's OK (D14)",
+        TUNING.start(),
+        TUNING.end()
+    )
 }
 
 /// The three arms: the runtime default without dreams (N), with dreams but
@@ -337,6 +368,55 @@ mod tests {
         let (rd, dd) = (r.dream.unwrap_or_default(), d.dream.unwrap_or_default());
         assert_eq!(rd.splice, 0.0);
         assert_eq!(Dream { splice: 0.0, ..dd }, rd);
+    }
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|a| a.to_string()).collect()
+    }
+
+    fn seeds(list: &[&str]) -> Result<Vec<u64>, String> {
+        parse(&args(list)).map(|a| a.seeds)
+    }
+
+    #[test]
+    fn living_accepts_the_spent_tuning_block_and_its_subsets() {
+        let all: Vec<u64> = (101..=110).collect();
+        assert_eq!(seeds(&[]), Ok(all.clone()));
+        assert_eq!(seeds(&["--seeds", "10"]), Ok(all));
+        assert_eq!(seeds(&["--seeds", "2"]), Ok(vec![101, 102]));
+        assert_eq!(
+            seeds(&["--from", "108", "--seeds", "3"]),
+            Ok(vec![108, 109, 110])
+        );
+        assert_eq!(
+            seeds(&["--list", "101,105-106,110"]),
+            Ok(vec![101, 105, 106, 110])
+        );
+    }
+
+    #[test]
+    fn living_refuses_any_seed_outside_the_block() {
+        for bad in [
+            &["--seeds", "11"][..],
+            &["--from", "100", "--seeds", "2"],
+            &["--from", "110", "--seeds", "2"],
+            &["--from", "5501"],
+            &["--from", "18446744073709551615", "--seeds", "2"],
+            &["--list", "101,111"],
+            &["--list", "4701-4710"],
+        ] {
+            let err = seeds(bad).expect_err("outside the block");
+            assert!(
+                err.contains("outside the spent tuning block 101-110"),
+                "{bad:?}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn merging_keeps_its_own_seed_check() {
+        let merged = parse(&args(&["--merge", "runs/x", "--expect", "5501-5700"]));
+        assert_eq!(merged.map(|a| a.expect), Ok(Some((5501, 5700))));
     }
 
     #[test]

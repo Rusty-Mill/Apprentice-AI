@@ -157,7 +157,9 @@ dreamed squares filtered out (all from the A, B, back-to-A life;
 `Memory::dreams`), run time.
 
 Seeds: tune on spent 101-110 only, one knob at a time; judge once on a
-fresh block only with Nano's OK (next fresh 5501+). Under D151 a miss means
+fresh block only with Nano's OK (next fresh 5501+). `bin dream` refuses
+to live any seed outside 101-110, whether named by `--seeds`, `--from` or
+`--list`, before any work; `--merge` keeps its own `--expect` check. Under D151 a miss means
 fix the piece, not drop it; it goes on by default once it breaks nothing,
 in its own flip PR (D1).
 
