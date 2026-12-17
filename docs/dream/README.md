@@ -37,7 +37,7 @@ today. Two gaps follow from that:
 
 ## Every region on from the start
 
-Nano's rule (2026-12-17, D208 in PR #108, remind-me mem_082fac32): every
+Nano's rule (2026-12-17, D208, landed in PR #108, remind-me mem_082fac32): every
 brain region is on from birth, like a real brain. Dreaming follows it. It runs from the first sleep, with no stage
 gate, and never reads `staging::Stages`. A young apprentice dreams little
 because its maps hold little; that is the only throttle. Dreaming lives in
@@ -209,6 +209,6 @@ in its own flip PR (D1).
 | D16 never tell the world | agrees: maps are the apprentice's own contexts, no world id |
 | D30 byte identity off | agrees |
 | D151 brain rule | agrees: on from birth, judged on lasting learning and forgetting |
-| D208 (PR #108), all regions on | agrees: no stage gate |
+| D208 (landed, PR #108), all regions on | agrees: no stage gate |
 | #707 prompt and 2026-11-03 note (not Nano's ruling), replay real transitions first | partly departs: squares are all real sightings, but splices make layouts never seen; mark 2 (R against D) isolates them |
 | #707 ruling, Nano 2026-12-10, build nothing yet | superseded for dreaming by D213 (Nano, 2026-12-17: build now, off by default); still holds for other #707 work |

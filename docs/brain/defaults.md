@@ -28,7 +28,7 @@ Revisit 1/128 (D72), patterns network (D5), neuromod gain `Modulation::TUNED`
 | Stiffness (`hold_stiffness`) | Not in the grid apprentice | All 3 marks met (D34), but it exists only in the facing and retention harness. | #1165 (forgetting with clones), #1185 (clones in grid) |
 | Clone learner (hold a fact, #633) | No | In the grid apprentice as a watching Hippocampus occupant, step 1 (docs/hippo, D176): changes no behaviour, report only. #633 met with main's learner on 4101–4300 (D156); walls marks open. | #1185 step 2, #1164 |
 | Look merging (merge 0.5) | No | Code never merged: PR #84 closed unmerged (D154). Judged met on 3301–3500, but the longer life carried it (D152). | #1184 |
-| Staged waking (D85) | Not yet | Plumbing only: byte-identical, no behaviour judged. | None. Needs a card to judge it on long-run measures. |
+| Staged waking (D85) | Off; not in the design | Plumbing only: byte-identical, no behaviour judged. Every region is on from the start (docs/brain § 1, D208), so nothing waits to flip it. | None. |
 | Caregiver, mentor, language, trust, peers | Per D44 | Mentor and peer work is parked (D4); needs-only caregiver allowed from day one (D44). Not a defaults question until D4 lifts. | #531, M4 (#1138) |
 | Walls stage, seasons world | n/a | Worlds, not brain pieces; off so existing worlds stay byte-identical (D30). | #1164, #1708 |
 
