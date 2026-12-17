@@ -1,5 +1,9 @@
 # Staged waking: wake the next region when learning flattens
 
+**Not part of the design.** Nano's rule is that every region is on from the
+start, like a real brain (docs/brain § 1, D208). What this page describes is
+built and off by default; the design does not use it.
+
 Card #1599, third build card of `docs/brain` (approved D45; design D58–D61;
 D44 ruling 3 for the noise check). Everything here is off by default: only
 `staging::live_staged` and the `staging` bin use it, so every judged output

@@ -93,8 +93,9 @@ Two facts the table makes visible:
 
 Each off by default, in its own PR, with its own pinned marks (D75):
 
-- **Staged waking in the grid** (D85): built, off by default; see
-  § Staged waking below.
+- **Staged waking in the grid** (D85): built, off by default, and not part
+  of the design (every region is on from the start, docs/brain § 1, D208);
+  see § Staged waking below.
 - **Mushroom learner as a region** (D86): built, off by default; see
   § Mushroom route below.
 - **Neuromod to learners** (docs/neuromod-routes, D76–D78): routes that carry the four signals into a
@@ -134,9 +135,13 @@ the next fresh block (2501+, D71).
 
 ## Staged waking (D74 step 3, D85)
 
+**Not part of the design.** Every region is on from the start (docs/brain
+§ 1, D208). This section records the off-by-default switch that was built;
+nothing in the design turns it on.
+
 `staging::Stages` sets which regions are awake, so `asleep` comes from
 the wake rule (docs/staging), not by hand. Stages, in wake order
-(docs/brain § 1): (1) Sensory + Motor, (2) Prefrontal, (3) Hippocampus,
+(the order docs/brain § 1 gave before D208): (1) Sensory + Motor, (2) Prefrontal, (3) Hippocampus,
 (4) Language. Body, Mentor, Neuromod and Caregiver are awake from birth.
 No new regions or routes: a sleeping stage's routes deliver what § What an
 uncarried route delivers says. One more thing a sleeping Prefrontal does:
@@ -161,8 +166,9 @@ action and its outcome are routed as they began.
 
 **Switch.** `Apprentice::staged(Stages::new(rule))`; `Stages::always(rule)`
 has every stage awake at step 0. `None` (default) is today's code path.
-Without a table, stages gate `Table::today()`. Turning staging on by default
-is a D1 change in its own PR with Nano's OK.
+Without a table, stages gate `Table::today()`. Staging stays off: the design
+has every region on from the start (D208). Turning it on by default would be
+a D1 change in its own PR with Nano's OK.
 
 ### Marks (pinned before any run)
 
