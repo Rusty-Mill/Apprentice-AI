@@ -146,7 +146,7 @@ const MEASURES: [Measure; 8] = [
         ratio(m.dreams.splices, m.dreams.walks)
     }),
     ("filtered_share", |m| {
-        1.0 - ratio(m.dreams.kept, m.dreams.squares)
+        ratio(m.dreams.squares - m.dreams.kept, m.dreams.squares)
     }),
 ];
 
@@ -296,10 +296,10 @@ fn execute(args: &Args) -> Result<(), Error> {
         println!("{name} recall: {recall:?}");
     }
     let rows = rows(&args.seeds)?;
-    report(&rows)?;
+    // Written before the report, so a one-seed shard keeps its rows.
     fs::create_dir_all(&args.out)?;
     fs::write(args.out.join("dream.csv"), csv(&rows))?;
-    Ok(())
+    report(&rows)
 }
 
 fn main() -> ExitCode {
