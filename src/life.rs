@@ -641,7 +641,7 @@ mod tests {
     use crate::episode::Phase;
 
     #[test]
-    fn each_life_dreams_from_its_own_seed_and_dreaming_is_off_by_default() {
+    fn each_life_dreams_from_its_own_seed_and_dreaming_is_on_by_default() {
         let dreaming = Setting::from(Recall {
             dream: Some(Dream::default()),
             ..Recall::default()
@@ -654,8 +654,9 @@ mod tests {
                 .mind(7)
                 .model()
                 .recall()
-                .dream,
-            None
+                .dream
+                .map(|d| d.seed),
+            Some(7)
         );
     }
 
