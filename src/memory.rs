@@ -129,7 +129,7 @@ pub struct Recall {
     /// never seen (card #1185 step 2, D181); `None` keeps today's belief.
     pub clone_prior: Option<ClonePrior>,
     /// Dreams in full sleeps that teach the completion net (docs/dream,
-    /// D209-D215); `None`, the default, dreams nothing.
+    /// D209-D216); on by default (D216), `None` dreams nothing.
     pub dream: Option<Dream>,
 }
 
