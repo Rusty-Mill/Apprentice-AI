@@ -70,6 +70,7 @@ fn a_break_drops_the_pending_forecast_and_keeps_what_was_learned() {
         view: [Cell::Empty; 9],
         energy: 50,
         offset: Pos { x: 0, y: 0 },
+        warmth: 0,
     };
     mind.act(&obs);
     mind.act(&obs);

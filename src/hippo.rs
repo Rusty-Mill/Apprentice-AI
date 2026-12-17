@@ -228,6 +228,7 @@ mod tests {
             view,
             energy: 10,
             offset: Pos { x: 0, y: 0 },
+            warmth: 0,
         }
     }
 
