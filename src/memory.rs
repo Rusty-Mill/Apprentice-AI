@@ -906,6 +906,7 @@ impl Memory {
         for (s, w) in order {
             self.teach(s, w);
         }
+        self.patterns.end_sleep();
         if replay.is_some() {
             for s in today.iter().step_by(KEEP_EVERY).filter_map(sample) {
                 self.keep(s);

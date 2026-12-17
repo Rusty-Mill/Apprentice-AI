@@ -3,7 +3,8 @@
 **Status: proposal, docs only. Approved by Nano 2026-12-01 (voice) with four
 rulings (below); no code, default flips or new worlds.** Build cards (#1597
 neuromodulators, #1598 caregiver, #1599 staged waking, #1600 fast learner,
-#1601 3D dashboard) each need their own approval. Board card: #1596.
+#1601 3D dashboard) each need their own approval. #1599 is no longer part
+of the design: every region is on from the start (§ 1, D208). Board card: #1596.
 
 Nano's thesis (2026-11-20): an LLM is only the language region of a brain.
 What exists here is a few parts that emulate one. Build the engine first
@@ -27,27 +28,30 @@ role in the engine, not claims that the apprentice feels anything.
 | Shared rule | local update gated by a signal | `eprop.rs` (traces, broadcast signal) | reused, not rewritten |
 | Caregiver | answers needs | mentor "hints when stuck" (`mentor.rs`) | minimal needs-only caregiver |
 
-## 1. Regions from day one, switched on in stages
+## 1. Every region on from the start
 
-The whole structure exists at birth as an empty engine. A stage gate decides
-which regions learn. Order: senses and actions, then drives, then memory and
-planning, language last.
+The whole structure exists at birth as an empty engine, and every region is
+on and learning from the first step, like a real brain (Nano 2026-12-17,
+D208). There is no stage gate and no wake order: no region waits for
+another to master its input, and language is not held back.
 
-Waking rule (Nano 2026-11-20): each region predicts its own next input; the
-next region wakes when the one beneath stops improving, mastered (low, steady
-error) or stuck (high, flat error).
+Staged waking (card #1599, D58–D61; grid route D85) is not part of this
+design. It is built as an off-by-default switch (`src/staging.rs`,
+`Apprentice::staged`) and the design does not use it; see docs/staging and
+docs/routing § Staged waking for what exists.
 
 **Ruling 3: noise check.** Pure randomness looks stuck forever. A region
 counts as *stuck* only if its error beats a base-rate control (a predictor
-that ignores the input) on the same data. Otherwise it is *noise-limited*:
-it is treated as mastered at its floor, and nothing wakes on the false
-signal. "Language last" and "wake on plateau" are design choices, not claims
-about how brains develop.
+that ignores the input) on the same data; otherwise it is *noise-limited*.
+The ruling was written to decide when the next region wakes; with every
+region on from the start nothing waits on it. The measure (`staging::Progress`,
+D59) stays available for reading how a region's learning is going.
 
 ## 2. White matter and thalamus
 
-Regions talk only through one routing table: who may send what to whom, and
-which stage must be awake. Today the routes are implicit in
+Regions talk only through one routing table: who may send what to whom.
+Every region is awake (§ 1); the table's `awake` set is used only by the
+off-by-default staging switch. Today the routes are implicit in
 `apprentice.rs`; the table makes them explicit and testable. No region reads
 another's internals.
 
