@@ -107,6 +107,13 @@ impl Completer {
     pub fn learn(&mut self, around: &[Option<Belief>; 8], target: &Belief) {
         self.net.learn(&Self::input(around), target);
     }
+
+    /// [`Completer::learn`] at `weight` times the rate, for dreamed samples
+    /// (docs/dream, D210).
+    pub fn learn_weighted(&mut self, around: &[Option<Belief>; 8], target: &Belief, weight: f64) {
+        self.net
+            .learn_weighted(&Self::input(around), target, weight);
+    }
 }
 
 #[cfg(test)]
