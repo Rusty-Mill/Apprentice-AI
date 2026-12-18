@@ -49,9 +49,11 @@ season cue as an input: the apprentice must infer the season from what it sees.
 ## Out of scope
 
 Nano's 2026-11-20 idea of a 3D, six-degrees-of-freedom world where the brain is
-raised like a baby is the long-range direction, not a smallest step. Whether it
-starts in full 3D or starts tiny and grows as regions wake is Q26
-(docs/brain/README.md lists it as open, not in scope).
+raised like a baby is the long-range direction, not a smallest step. Whether to
+pursue it, and whether it starts small or full-size and open, are Q26
+(docs/brain/README.md lists it as open, not in scope). Any growth of the world
+would be independent of region activation: every region is on from the start
+(D208).
 
 ## Pick
 
