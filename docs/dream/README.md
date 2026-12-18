@@ -1,13 +1,17 @@
 # Dreaming: practice runs made from what it already knows
 
-**Status: built, off by default (`Recall::dream: None`); not yet run.**
+**Status: built, on by default (`Recall::default()` has
+`dream: Some(Dream::default())`, D216); marks pinned, not yet judged.**
 Nano said yes to drafting it (voice, 2026-12-17), then chose to build
 straight away and merge the design as written (D213). The build (D214)
 adds the code, unit tests, `bin dream` and the pinned marks below; no seeds
-are spent. Turning it on by default is its own later PR with Nano's OK
-(D1). Umbrella card: #707 (wake/sleep loop); sleep work sits inside the
+are spent. Nano then said "Dreaming should be on by default" (2026-12-17,
+D216); the flip is its own PR stacked on the build (D1) and reverts with
+`dream: None` in `Recall::default()`. It is on ahead of any judged run; the
+marks below still stand for one, on a fresh block only with his OK.
+Umbrella card: #707 (wake/sleep loop); sleep work sits inside the
 brain design (#1596, docs/brain).
-Decisions: D209-D215; open items Q45-Q48.
+Decisions: D209-D216; open items Q45-Q49.
 
 ## Why
 
@@ -130,7 +134,8 @@ A, and compare its first-sighting loss on A's squares before and after B.
 their keep.
 
 Marks, **pinned in the build PR before any run (D13)**. Arms: **N**
-today's default, **R** dreams without splices, **D** dreams with splices;
+the runtime default without dreams, **R** dreams without splices, **D**
+dreams with splices (the runtime default since D216);
 paired seed by seed, read from the 90% interval (D12, `apprentice::judge`).
 All come from `bin dream` (`cargo run --release --bin dream`), which prints
 each verdict:
@@ -160,13 +165,15 @@ Seeds: tune on spent 101-110 only, one knob at a time; judge once on a
 fresh block only with Nano's OK (next fresh 5501+). `bin dream` refuses
 to live any seed outside 101-110, whether named by `--seeds`, `--from` or
 `--list`, before any work; `--merge` keeps its own `--expect` check. Under D151 a miss means
-fix the piece, not drop it; it goes on by default once it breaks nothing,
-in its own flip PR (D1).
+fix the piece, not drop it. It went on by default on Nano's word before
+any judged run (D216, its own flip PR per D1); a judged run is measurement,
+not permission (D151).
 
-## Settings (off by default)
+## Settings (on by default, D216)
 
-`Recall::dream: Option<Dream>`, default `None`, byte-identical when off
-(D30). Its random draws come only when it is on, from its own stream; with
+`Recall::dream: Option<Dream>`, `Some(Dream::default())` in
+`Recall::default()` (D216); `None` in `all_entries()` and `fixed_net()`, and
+byte-identical when off (D30). Its random draws come only when it is on, from its own stream; with
 `completion` off it does nothing.
 
 | Field | Start value | Meaning |
@@ -202,13 +209,13 @@ in its own flip PR (D1).
 
 | Decision | Position |
 |---|---|
-| D1 flips need Nano | agrees: off by default; flip is its own PR |
+| D1 flips need Nano | agrees: built off (#110), flipped on in its own PR on his word (D216) |
 | D2 local learning | agrees: `Completer::learn` is a local update |
 | D13, D14 marks first, seeds once | agrees: marks pinned in the build PR |
 | D15 home test limit | agrees: mark 3 |
 | D16 never tell the world | agrees: maps are the apprentice's own contexts, no world id |
 | D30 byte identity off | agrees |
-| D151 brain rule | agrees: on from birth, judged on lasting learning and forgetting |
+| D151 brain rule | agrees: on from birth, judged on lasting learning and forgetting; on by default before its "breaks nothing" read, on Nano's word (D216, as D206) |
 | D208 (landed, PR #108), all regions on | agrees: no stage gate |
 | #707 prompt and 2026-11-03 note (not Nano's ruling), replay real transitions first | partly departs: squares are all real sightings, but splices make layouts never seen; mark 2 (R against D) isolates them |
 | #707 ruling, Nano 2026-12-10, build nothing yet | superseded for dreaming by D213 (Nano, 2026-12-17: build now, off by default); still holds for other #707 work |

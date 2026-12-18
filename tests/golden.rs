@@ -17,6 +17,10 @@
 //! Re-pinned once for D94 (felt-taught mushroom on by default); with
 //! `Graft::FELT` off in `Apprentice::with_model` and `Setting::from` the
 //! hashes before it come back.
+//!
+//! Re-pinned for dreaming on by default (D216, Nano 2026-12-17): the same
+//! six; with `dream: None` in `Recall::default()` the hashes before it come
+//! back (checked).
 
 use apprentice::adaptation::{self, Change};
 use apprentice::agent::Agent;
@@ -63,7 +67,7 @@ fn whole_life_with_home_test() {
     check(
         "life",
         life::life(Recall::default(), SEED),
-        0x2b0a_ce7d_2fd5_7406,
+        0x5707_5238_e733_00e8,
     );
 }
 
@@ -76,12 +80,12 @@ fn adaptation(change: Change, want: u64) {
 
 #[test]
 fn adaptation_walls_move() {
-    adaptation(Change::Walls, 0xd116_2a93_f872_71cc);
+    adaptation(Change::Walls, 0x9a21_6c83_f716_f4bd);
 }
 
 #[test]
 fn adaptation_food_moves() {
-    adaptation(Change::Food, 0xd794_4059_aad7_84c8);
+    adaptation(Change::Food, 0x4283_8e8f_c61d_e177);
 }
 
 #[test]
@@ -94,7 +98,7 @@ fn relearn_a_b_a() {
     check(
         "relearn",
         relearn::run(&setup, &mut learner()),
-        0xb964_f117_8ba2_7943,
+        0x6a14_d2a4_9576_8887,
     );
 }
 
@@ -108,7 +112,7 @@ fn lessons_course() {
     check(
         "lessons",
         lessons::study(&mut learner(), &course, SEED),
-        0xb92a_62df_d34a_28ef,
+        0x6ee5_61c5_cdec_6c48,
     );
 }
 
@@ -130,7 +134,7 @@ fn mentor_speaks_and_is_heard() {
         log.push((sim.pos(), step.outcome));
     });
     run_agent(&mut sim, &mut mind, &mut [&mut mentor], 600, &mut watch);
-    check("mentor", (log, mind.place()), 0xb703_6cce_c660_5b17);
+    check("mentor", (log, mind.place()), 0xf153_53d5_8091_61fa);
 }
 
 /// A fixed reflex agent while a world model watches, episode by episode.

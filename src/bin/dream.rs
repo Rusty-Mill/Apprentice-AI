@@ -1,6 +1,6 @@
-//! Dreaming (docs/dream, D209-D215): each seed is lived under three arms,
-//! N today's default, R dreams without splices and D dreams with splices,
-//! paired seed by seed. Marks are pinned in docs/dream § How to judge it
+//! Dreaming (docs/dream, D209-D216): each seed is lived under three arms,
+//! N the runtime default without dreams, R dreams without splices and D
+//! dreams with splices (the default since D216), paired seed by seed. Marks are pinned in docs/dream § How to judge it
 //! (D13); a miss means fix the piece, not drop it (D151).
 
 use std::fs;
@@ -99,7 +99,10 @@ fn outside(seed: u64) -> String {
 /// The three arms: the runtime default without dreams (N), with dreams but
 /// no splices (R), and with dreams as designed (D). Nothing else differs.
 fn arms() -> [Recall; 3] {
-    let n = Recall::default();
+    let n = Recall {
+        dream: None,
+        ..Recall::default()
+    };
     let d = Recall {
         dream: Some(Dream::default()),
         ..n
@@ -360,7 +363,7 @@ mod tests {
     #[test]
     fn arms_differ_only_in_dreams_and_splices() {
         let [n, r, d] = arms();
-        assert_eq!(n, Recall::default());
+        assert_eq!(d, Recall::default());
         assert_eq!(n.dream, None);
         assert_eq!(d.dream, Some(Dream::default()));
         assert_eq!(Recall { dream: None, ..r }, n);
