@@ -12,6 +12,7 @@ pub mod caregiver;
 pub mod carry;
 pub mod clones;
 pub mod completion;
+pub mod concepts;
 pub mod curiosity;
 pub mod dials;
 pub mod episode;
