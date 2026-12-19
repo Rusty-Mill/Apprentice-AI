@@ -10,7 +10,8 @@ no-regression on baseline sleeps and meals. Each flip is its own PR with
 Nano's OK (D1); this card flips nothing. Marks already pinned stand (D13, D69).
 
 Audit of `main` at 70d6156 (code defaults read from `Recall::default`,
-`Drives::default`, `Setting::from`, `Table::today`).
+`Drives::default`, `Setting::from`, `Table::today`). Refreshed 2026-12-18 at
+9c1ff5f: see "Refresh" below; rows above it that say "on once" are now on.
 
 ## Already on
 Revisit 1/128 (D72), patterns network (D5), neuromod gain `Modulation::TUNED`
@@ -41,3 +42,27 @@ to approve (Mill Board writes are not made from this card).
 - **#1221 barren structure**: "beats a newborn and a pure patroller". Flag: these are controls, not the quick learner; keep, but a miss means fix.
 - **#1194 signals**: "cooperating pairs beat silent pairs". Flag: a control, keep; a miss means fix.
 - **#1184, #511, #513, #518, #1187, #1189, #1191, #1193**: baseline wording is "no regression in baseline sleeps" or a ceiling comparison, which D151 keeps. No change.
+
+## Refresh (2026-12-18, main 9c1ff5f)
+Read from `Recall::default()` (`fixed_net()` plus map budget 144, completion
+net, dreaming) and `Recall::clone_prior`.
+
+| Piece | State now |
+|---|---|
+| Map replay budget 144 | On (D204) |
+| Network replay fix (`net_replay`, `net_boost`) | On (via `fixed_net`) |
+| Fair mix | On (via `fixed_net`; the "Off" row above is stale) |
+| Clone learner prior | On (card #1722 order) |
+| Completion net prior | On (D206) |
+| Dreaming | On (D216) |
+| Active-memory gate | **Off, and it breaks something.** Preview on spent seeds 101-110, today's defaults, gate on vs off: diary writes -88% and naps -96% (met); bush sleeps +140% [+90%, +203%] and barren sleeps +41% [+15%, +73%] (missed); barren false hopes -73% (met); home wrong@100 +18% unclear. Not a judged verdict (tuning seeds), but the sleeps regression the D73 re-judge found is still there, and fair mix did not fix it. Needs a fix, not a flip. |
+| Stiffness | Not in the grid apprentice (#1165, #1796) |
+| Look merging | Not built (PR #84 closed, D154) |
+| Staged waking | Dropped (D208) |
+| Caregiver, mentor, language, peers | Parked (D4, D44) |
+
+Open lead for the gate: fewer naps means fewer consolidations, so the
+apprentice reaches zero energy more often (sleeps up while naps fall 96%).
+A fix would keep the small diary but still consolidate (e.g. a time-based nap
+when the diary is empty of surprises). Needs a Mill Board fix card; no fresh
+seeds are spent on it until Nano allocates a block.
