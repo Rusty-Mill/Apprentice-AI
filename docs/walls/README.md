@@ -244,6 +244,15 @@ noise around the bar, not a systematic miss; no more tuning was done (the
 dial is flat from 80 to 200). This is not a verdict: judging needs a fresh
 block and Nano's OK (D13, D14).
 
+## Re-judge on 5501-5700 (D217 candidate)
+
+One candidate: the D40 clone learner with `cap` 100 (`Life::CAPPED`; every
+other setting, the life, the touch, the edge rule, the frozen tests, the
+marks and the reading exactly as above). One GitHub run (`judge` label on the
+PR), 8 shards of 25, merged by `walls --merge` over the whole block or
+nothing. The bin refuses any other life on 5501-5700 and any `--cap` on
+3501-3700. Results land in a separate docs PR, as for D160.
+
 ## Seeds (D108)
 
 Tune on spent 201–210, smoke on spent 101–102. Judge once on fresh

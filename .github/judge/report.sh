@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Reads every shard's net_fix.csv under runs/ together against the exact block.
-# Fails closed like run.sh: needs the same BLOCK the shards used.
+# Reads every shard's walls.csv under runs/ together: the whole block 5501-5700
+# or nothing (D217).
 set -euo pipefail
-: "${BLOCK:?no seed block is allocated (D203)}"
-cargo build --release --bin net_fix
-./target/release/net_fix --merge runs --seeds "$BLOCK-$((BLOCK + 199))" | tee runs/report.txt
+cargo build --release --bin walls
+./target/release/walls --from 5501 --seeds 200 --cap 100 --merge runs | tee runs/report.txt

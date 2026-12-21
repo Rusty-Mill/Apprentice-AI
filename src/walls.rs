@@ -44,6 +44,14 @@ impl Life {
         jitter: 0.001,
         cap: None,
     };
+
+    /// The candidate after D160 (D217): the pinned life with the row-sum
+    /// cap tuned on spent 201-210 (docs/walls § Forgetting). Marks and
+    /// life are otherwise unchanged.
+    pub const CAPPED: Life = Life {
+        cap: Some(100.0),
+        ..Life::PINNED
+    };
 }
 
 /// Accuracy at the end of a phase: share right over the last `window`
