@@ -112,3 +112,6 @@ Harvest pack: starts empty. The expert adds a question here only when one was ac
 - Q: Which learner reads warmth, as built? - A: Interim (a), as a separate warmth-keyed valence correction (per level 0..7, delta rule, rate 0.1, warmth memory 150 steps) in src/heat.rs, not inside the cell-kind world model, since warmth is not a cell kind. Off by default (D222).
 - Q: Is a warm apprentice identical to plain? - A: Only when not opted in; opted in it still learns at level 0 in non-fire worlds (D222).
 - Q: Which D/Q numbers were free? - A: main ends D216; PR #116 holds D217-D220 and Q88; #114, #115 none; used D221-D222, no new Q (checked 2026-12-18).
+- Q: What did "tune on spent seeds" (2026-12-21) authorize for the warmth learner? - A: The 3x3 rate/memory grid on spent seeds 101-110 and setting `Warmth::TUNED` to the rule's pick (0.2/400); no judging, fresh seeds, default flip or merge (D221, D222, D224).
+- Q: How strong is the tuned pick? - A: A direction, not an optimum: 10 seeds, neighbouring cells within noise, spreading-world confirmation mixed; revert by editing `Warmth::TUNED` (D224, docs/fire/README.md § Tuning).
+- Q: Which D/Q numbers were free? - A: main ends D223 (PR #119 merged); open PR #114 (draft, run-only) holds none; used D224, no new Q (checked 2026-12-21).
