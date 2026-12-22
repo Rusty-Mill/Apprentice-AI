@@ -344,7 +344,6 @@ mod tests {
         assert!(check_blocks(&[5501, 5502], &Life::CAPPED).is_ok());
         assert!(check_blocks(&[101, 102], &Life::PINNED).is_ok());
     }
-    use super::*;
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|a| a.to_string()).collect()
