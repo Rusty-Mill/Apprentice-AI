@@ -276,4 +276,4 @@ Run 51085080595 (PR #121), capped clone learner, 200 of 200 seeds merged.
 | 4 walking drop | +0.032 [+0.030, +0.034] | held |
 
 Reading: walls not learned. Marks 1 and 2 were 0/200 at D160. Seeds 5501-5700
-are spent. `walls` now checks every judging block a range touches.
+are spent; the run is frozen at head 9e8d537.
