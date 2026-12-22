@@ -34,6 +34,20 @@ fn block_of(seeds: &[u64]) -> Option<usize> {
         .position(|(r, _)| seeds.iter().any(|s| r.contains(s)))
 }
 
+/// Every judging block `seeds` touch must be run with its own life, so a range
+/// that spans two blocks cannot spend one of them under the other's life.
+fn check_blocks(seeds: &[u64], life: &Life) -> Result<(), String> {
+    let wrong = BLOCKS
+        .iter()
+        .find(|(r, l)| seeds.iter().any(|s| r.contains(s)) && life != l);
+    match wrong {
+        Some((r, l)) => Err(format!(
+            "judging block {r:?} runs only its pinned life {l:?} (D159, D217)"
+        )),
+        None => Ok(()),
+    }
+}
+
 struct Args {
     seeds: Vec<u64>,
     life: Life,
@@ -71,12 +85,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         return Err("--clones and --seeds must be at least 1".into());
     }
     let seeds: Vec<u64> = (from..from + n).collect();
-    if let Some(i) = block_of(&seeds).filter(|&i| life != BLOCKS[i].1) {
-        return Err(format!(
-            "judging block {:?} runs only its pinned life {:?} (D159, D217)",
-            BLOCKS[i].0, BLOCKS[i].1
-        ));
-    }
+    check_blocks(&seeds, &life)?;
     Ok(Args {
         seeds,
         life,
@@ -326,6 +335,15 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_range_spanning_two_blocks_is_checked_against_both() {
+        let span: Vec<u64> = (3501..5701).collect();
+        assert!(check_blocks(&span, &Life::PINNED).is_err());
+        assert!(check_blocks(&span, &Life::CAPPED).is_err());
+        assert!(check_blocks(&[5501, 5502], &Life::CAPPED).is_ok());
+        assert!(check_blocks(&[101, 102], &Life::PINNED).is_ok());
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|a| a.to_string()).collect()
