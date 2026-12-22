@@ -19,7 +19,7 @@ Lives each seed twice, N (warmth ignored) and W (warmth learner), 4,000 steps,
 the fire moving at step 2,000. Spent seeds only: the whole range must lie in
 101..=110 (the tuning block). Anything else, and zero seeds, is refused before
 any life is lived. Raw readings only, no verdicts.
---rate and --memory set the warmth learner (default 0.1 and 150); --only w
+--rate and --memory set the warmth learner (default the tuned 0.2 and 400; the first values were 0.1 and 150); --only w
 skips the N arm.";
 
 /// The spent tuning seeds this reading may use (docs/fire).
@@ -200,6 +200,9 @@ fn main() -> ExitCode {
         }
     }
     for (arm, rs) in ["N", "W"].into_iter().zip(&rows) {
+        if rs.is_empty() {
+            continue;
+        }
         let mean = |f: fn(&Row) -> f64| rs.iter().map(f).sum::<f64>() / rs.len().max(1) as f64;
         println!(
             "mean,{arm},{:.1},{:.1},{:.3},{:.1},{:.0}",
