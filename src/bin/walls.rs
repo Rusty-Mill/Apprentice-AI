@@ -10,10 +10,11 @@ use apprentice::walls::{Life, Marks, Walled, live_seeds};
 const USAGE: &str = "\
 usage: walls [--from SEED] [--seeds N] [--turning S] [--walking S] [--walls S]
              [--clones C] [--recruit R] [--persist P] [--jitter J] [--cap N]
+             [--out DIR] | --merge DIR --from F --seeds 200
 
 Seeds FROM..FROM+N-1 (default 101..102, smoke; tune on --from 201 --seeds 10).
 Prints each seed, then the marks. A reading is printed only for the judging
-block, 3501..3700 (Nano's OK 2026-12-08, D108).";
+blocks 3501..3700 (pinned life, spent) and 5501..5700 (--cap 100, D217).";
 
 const PASS_ONE: f64 = 0.95;
 const PASS_TWO: f64 = 0.90;
@@ -21,17 +22,45 @@ const PASS_LONG: f64 = 0.90;
 const PASS_SHARE: f64 = 0.95;
 /// Marks 3 and 4: largest drop that counts as held.
 const HELD_DROP: f64 = 0.05;
-/// The judging block (D108; Nano's OK 2026-12-08): judged once.
-const JUDGED: Option<std::ops::RangeInclusive<u64>> = Some(3501..=3700);
+/// Judging blocks, each judged once, with the only life it runs: 3501-3700
+/// the pinned life (D108, D159, spent); 5501-5700 the capped candidate (D217).
+const BLOCKS: [(std::ops::RangeInclusive<u64>, Life); 2] =
+    [(3501..=3700, Life::PINNED), (5501..=5700, Life::CAPPED)];
+
+/// Index of the block `seeds` touch, if any.
+fn block_of(seeds: &[u64]) -> Option<usize> {
+    BLOCKS
+        .iter()
+        .position(|(r, _)| seeds.iter().any(|s| r.contains(s)))
+}
+
+/// Every judging block `seeds` touch must be run with its own life, so a range
+/// that spans two blocks cannot spend one of them under the other's life.
+fn check_blocks(seeds: &[u64], life: &Life) -> Result<(), String> {
+    let wrong = BLOCKS
+        .iter()
+        .find(|(r, l)| seeds.iter().any(|s| r.contains(s)) && life != l);
+    match wrong {
+        Some((r, l)) => Err(format!(
+            "judging block {r:?} runs only its pinned life {l:?} (D159, D217)"
+        )),
+        None => Ok(()),
+    }
+}
 
 struct Args {
     seeds: Vec<u64>,
     life: Life,
+    /// Write `walls.csv` here (one shard of a judging block).
+    out: Option<String>,
+    /// Read every `shard-*/walls.csv` here instead of living the seeds.
+    merge: Option<String>,
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
     let (mut from, mut n) = (101_u64, 2_u64);
     let mut life = Life::PINNED;
+    let (mut out, mut merge) = (None, None);
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let value = it.next().ok_or(format!("{flag} needs a value"))?;
@@ -46,6 +75,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--recruit" => life.recruit = value.parse().map_err(|_| bad())?,
             "--persist" => life.persist = value.parse().map_err(|_| bad())?,
             "--jitter" => life.jitter = value.parse().map_err(|_| bad())?,
+            "--out" => out = Some(value.clone()),
+            "--merge" => merge = Some(value.clone()),
             "--cap" => life.cap = Some(value.parse().map_err(|_| bad())?),
             _ => return Err(format!("unknown flag {flag}")),
         }
@@ -54,13 +85,13 @@ fn parse(args: &[String]) -> Result<Args, String> {
         return Err("--clones and --seeds must be at least 1".into());
     }
     let seeds: Vec<u64> = (from..from + n).collect();
-    let touches_block = JUDGED.is_some_and(|b| seeds.iter().any(|s| b.contains(s)));
-    if touches_block && life != Life::PINNED {
-        return Err(
-            "the judging block runs only the pinned life (D159): drop the overrides".into(),
-        );
-    }
-    Ok(Args { seeds, life })
+    check_blocks(&seeds, &life)?;
+    Ok(Args {
+        seeds,
+        life,
+        out,
+        merge,
+    })
 }
 
 fn at_least(x: Option<f64>, mark: f64) -> bool {
@@ -152,10 +183,10 @@ fn judge(a: &Args, results: &[Walled]) -> Result<(), JudgeError> {
         "4 walking drop:    {}  (held if top <= {HELD_DROP}): {v4}",
         show(&m4)
     );
-    let judged = JUDGED
-        .is_some_and(|block| a.seeds.len() == 200 && a.seeds.iter().all(|s| block.contains(s)));
+    let judged = block_of(&a.seeds)
+        .is_some_and(|i| a.seeds.len() == 200 && a.seeds.iter().all(|s| BLOCKS[i].0.contains(s)));
     if !judged {
-        println!("reading: none (not the judging block {JUDGED:?})");
+        println!("reading: none (not a whole judging block)");
         return Ok(());
     }
     let reading = match (v1, v2, v3, v4) {
@@ -172,6 +203,92 @@ fn judge(a: &Args, results: &[Walled]) -> Result<(), JudgeError> {
     Ok(())
 }
 
+const COLS: usize = 13;
+
+fn csv_row(seed: u64, w: &Walled) -> String {
+    let f = |x: Option<f64>| x.map_or(String::new(), |x| format!("{x:?}"));
+    let m = |m: &Marks| [f(m.one), f(m.two), f(m.after_stare)].join(",");
+    format!(
+        "{seed},{},{},{},{:?},{:?},{:?},{:?},{},{:?}",
+        f(w.bump_one),
+        m(&w.end_c),
+        m(&w.end_b),
+        w.turning[0],
+        w.turning[1],
+        w.walking[0],
+        w.walking[1],
+        f(w.false_touch),
+        w.bumps_per_1000
+    )
+}
+
+fn parse_row(line: &str) -> Result<(u64, Walled), String> {
+    let c: Vec<&str> = line.split(',').collect();
+    if c.len() != COLS + 1 {
+        return Err(format!("bad row: {line}"));
+    }
+    let bad = |_| format!("bad number in row: {line}");
+    let opt = |x: &str| -> Result<Option<f64>, String> {
+        if x.is_empty() {
+            Ok(None)
+        } else {
+            x.parse().map(Some).map_err(bad)
+        }
+    };
+    let num = |x: &str| -> Result<f64, String> { x.parse().map_err(bad) };
+    let marks = |i: usize| -> Result<Marks, String> {
+        Ok(Marks {
+            one: opt(c[i])?,
+            two: opt(c[i + 1])?,
+            after_stare: opt(c[i + 2])?,
+        })
+    };
+    let seed = c[0]
+        .parse()
+        .map_err(|_| format!("bad seed in row: {line}"))?;
+    Ok((
+        seed,
+        Walled {
+            bump_one: opt(c[1])?,
+            end_c: marks(2)?,
+            end_b: marks(5)?,
+            turning: [num(c[8])?, num(c[9])?],
+            walking: [num(c[10])?, num(c[11])?],
+            false_touch: opt(c[12])?,
+            bumps_per_1000: num(c[13])?,
+        },
+    ))
+}
+
+/// Every seed of `a` exactly once across `dir/shard-*/walls.csv`.
+fn read_shards(dir: &str, seeds: &[u64]) -> Result<Vec<Walled>, String> {
+    let mut rows = std::collections::BTreeMap::new();
+    let shards = std::fs::read_dir(dir).map_err(|e| format!("{dir}: {e}"))?;
+    for shard in shards
+        .flatten()
+        .filter(|d| d.file_name().to_string_lossy().starts_with("shard-"))
+    {
+        let path = shard.path().join("walls.csv");
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{path:?}: {e}"))?;
+        for line in text.lines().filter(|l| !l.is_empty()) {
+            let (seed, w) = parse_row(line)?;
+            if rows.insert(seed, w).is_some() {
+                return Err(format!("seed {seed} appears twice"));
+            }
+        }
+    }
+    let got: Vec<u64> = rows.keys().copied().collect();
+    if got != seeds {
+        return Err(format!(
+            "expected seeds {:?}..={:?}, found {} rows",
+            seeds.first(),
+            seeds.last(),
+            got.len()
+        ));
+    }
+    Ok(rows.into_values().collect())
+}
+
 fn execute(a: &Args) -> Result<(), String> {
     println!(
         "{:?}, seeds {:?}..={:?}",
@@ -180,9 +297,22 @@ fn execute(a: &Args) -> Result<(), String> {
         a.seeds.last()
     );
     println!("{HEADER}");
-    let results = live_seeds(&a.life, &a.seeds);
+    let results = match &a.merge {
+        Some(dir) => read_shards(dir, &a.seeds)?,
+        None => live_seeds(&a.life, &a.seeds),
+    };
     for (seed, w) in a.seeds.iter().zip(&results) {
         row(*seed, w);
+    }
+    if let Some(dir) = &a.out {
+        let text: Vec<String> = a
+            .seeds
+            .iter()
+            .zip(&results)
+            .map(|(s, w)| csv_row(*s, w))
+            .collect();
+        std::fs::write(format!("{dir}/walls.csv"), text.join("\n") + "\n")
+            .map_err(|e| e.to_string())?;
     }
     judge(a, &results).map_err(|e| e.to_string())
 }
@@ -206,6 +336,15 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_range_spanning_two_blocks_is_checked_against_both() {
+        let span: Vec<u64> = (3501..5701).collect();
+        assert!(check_blocks(&span, &Life::PINNED).is_err());
+        assert!(check_blocks(&span, &Life::CAPPED).is_err());
+        assert!(check_blocks(&[5501, 5502], &Life::CAPPED).is_ok());
+        assert!(check_blocks(&[101, 102], &Life::PINNED).is_ok());
+    }
+
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|a| a.to_string()).collect()
     }
@@ -218,6 +357,37 @@ mod tests {
         assert!(bad.is_err());
         let edge = parse(&args(&["--from", "3700", "--seeds", "1", "--clones", "8"]));
         assert!(edge.is_err());
+    }
+
+    #[test]
+    fn capped_block_runs_only_the_capped_life() {
+        assert!(parse(&args(&["--from", "5501", "--seeds", "25"])).is_err());
+        let ok = parse(&args(&["--from", "5501", "--seeds", "25", "--cap", "100"])).unwrap();
+        assert_eq!(ok.life, Life::CAPPED);
+        assert!(parse(&args(&["--from", "3501", "--seeds", "25", "--cap", "100"])).is_err());
+    }
+
+    #[test]
+    fn csv_rows_round_trip() {
+        let w = Walled {
+            bump_one: Some(0.97),
+            end_c: Marks {
+                one: Some(0.95),
+                two: None,
+                after_stare: Some(0.9),
+            },
+            end_b: Marks {
+                one: Some(1.0),
+                two: Some(0.99),
+                after_stare: Some(0.98),
+            },
+            turning: [1.0, 1.0],
+            walking: [0.98, 0.95],
+            false_touch: None,
+            bumps_per_1000: 61.1,
+        };
+        assert_eq!(parse_row(&csv_row(5501, &w)).unwrap(), (5501, w));
+        assert!(parse_row("1,2").is_err());
     }
 
     #[test]

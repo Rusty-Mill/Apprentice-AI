@@ -244,6 +244,15 @@ noise around the bar, not a systematic miss; no more tuning was done (the
 dial is flat from 80 to 200). This is not a verdict: judging needs a fresh
 block and Nano's OK (D13, D14).
 
+## Re-judge on 5501-5700 (D217 candidate)
+
+One candidate: the D40 clone learner with `cap` 100 (`Life::CAPPED`; every
+other setting, the life, the touch, the edge rule, the frozen tests, the
+marks and the reading exactly as above). One GitHub run (`judge` label on the
+PR), 8 shards of 25, merged by `walls --merge` over the whole block or
+nothing. The bin refuses any other life on 5501-5700 and any `--cap` on
+3501-3700. Results land in a separate docs PR, as for D160.
+
 ## Seeds (D108)
 
 Tune on spent 201–210, smoke on spent 101–102. Judge once on fresh
@@ -254,3 +263,17 @@ starts. `src/bin/walls.rs` prints a reading only for that block.
 
 World in `src/facing.rs` (`Stage::Walls`, touch); curriculum in
 `src/walls.rs`; bin `cargo run --release --bin walls -- --from F --seeds N`.
+
+## Re-judge result on 5501-5700 (D225)
+
+Run 51085080595 (PR #121), capped clone learner, 200 of 200 seeds merged.
+
+| Mark | Result | Verdict |
+|---|---|---|
+| 1 bump one-ahead | 200/200, share +1.000 [+0.987, +1.000] | met |
+| 2 walls world | 177/200, share +0.885 [+0.843, +0.917], bottom needs >= 0.95 | missed |
+| 3 turning drop | +0.000 | held |
+| 4 walking drop | +0.032 [+0.030, +0.034] | held |
+
+Reading: walls not learned. Marks 1 and 2 were 0/200 at D160. Seeds 5501-5700
+are spent; the run is frozen at head 9e8d537.
