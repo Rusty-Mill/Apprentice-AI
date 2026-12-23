@@ -13,11 +13,14 @@ use apprentice::memory::Recall;
 use apprentice::sim::{Config, Sim};
 
 const USAGE: &str = "usage: fire [--world contained|spreading] [--seeds N] [--from SEED]
+            [--rate X] [--memory STEPS] [--only w]
 
 Lives each seed twice, N (warmth ignored) and W (warmth learner), 4,000 steps,
 the fire moving at step 2,000. Spent seeds only: the whole range must lie in
 101..=110 (the tuning block). Anything else, and zero seeds, is refused before
-any life is lived. Raw readings only, no verdicts.";
+any life is lived. Raw readings only, no verdicts.
+--rate and --memory set the warmth learner (default the tuned 0.2 and 400; the first values were 0.1 and 150); --only w
+skips the N arm.";
 
 /// The spent tuning seeds this reading may use (docs/fire).
 const SPENT: std::ops::RangeInclusive<u64> = 101..=110;
@@ -70,9 +73,12 @@ fn recovery(windows: &[u64], before: f64) -> f64 {
     }
 }
 
-fn live(config: Config, seed: u64, warm: bool) -> Result<Row, String> {
+fn live(config: Config, seed: u64, warm: Option<Warmth>) -> Result<Row, String> {
     let mind = Setting::from(Recall::default()).mind(seed);
-    let mut mind = if warm { mind.warm(Warmth::TUNED) } else { mind };
+    let mut mind = match warm {
+        Some(set) => mind.warm(set),
+        None => mind,
+    };
     let range = config.fire.map_or(0, |f| i32::from(f.range));
     let (mut last, mut early, mut late, mut pre) = (0, 0, 0, 0);
     let mut windows = vec![0_u64; ((STEPS - MOVE_AT) as u64 / RECOVER) as usize];
@@ -132,6 +138,7 @@ fn live(config: Config, seed: u64, warm: bool) -> Result<Row, String> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (mut world, mut count, mut from) = ("contained".to_string(), 10_u64, 101_u64);
+    let (mut set, mut only_w) = (Warmth::TUNED, false);
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let Some(value) = it.next() else {
@@ -145,6 +152,12 @@ fn main() -> ExitCode {
             }
             "--seeds" => value.parse().map(|v| count = v).is_ok(),
             "--from" => value.parse().map(|v| from = v).is_ok(),
+            "--rate" => value.parse().map(|v| set.rate = v).is_ok(),
+            "--memory" => value.parse().map(|v| set.memory = v).is_ok(),
+            "--only" => {
+                only_w = value == "w";
+                only_w
+            }
             _ => false,
         };
         if !ok {
@@ -168,7 +181,10 @@ fn main() -> ExitCode {
     let mut rows: [Vec<Row>; 2] = [Vec::new(), Vec::new()];
     for seed in from..from + count {
         for (i, arm) in ["N", "W"].into_iter().enumerate() {
-            match live(config.clone(), seed, i == 1) {
+            if only_w && i == 0 {
+                continue;
+            }
+            match live(config.clone(), seed, (i == 1).then_some(set)) {
                 Ok(r) => {
                     println!(
                         "{seed},{arm},{},{},{:.3},{:.1},{}",
@@ -184,6 +200,9 @@ fn main() -> ExitCode {
         }
     }
     for (arm, rs) in ["N", "W"].into_iter().zip(&rows) {
+        if rs.is_empty() {
+            continue;
+        }
         let mean = |f: fn(&Row) -> f64| rs.iter().map(f).sum::<f64>() / rs.len().max(1) as f64;
         println!(
             "mean,{arm},{:.1},{:.1},{:.3},{:.1},{:.0}",

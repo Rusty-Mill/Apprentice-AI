@@ -24,10 +24,11 @@ pub struct Warmth {
 }
 
 impl Warmth {
-    /// Rate 0.1; a felt warmth lasts 150 steps.
+    /// Rate 0.2; a felt warmth lasts 400 steps (docs/fire § Tuning, spent
+    /// seeds 101-110 only).
     pub const TUNED: Self = Self {
-        rate: 0.1,
-        memory: 150,
+        rate: 0.2,
+        memory: 400,
     };
 }
 

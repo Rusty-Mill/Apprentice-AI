@@ -80,13 +80,33 @@ the first W vs N run). So there is room for marks 1–5 to move.
 
 ## Warmth learner W (`heat::Heat`, `Apprentice::warm`, Q44)
 Off by default and on no route yet. It keeps the warmth last felt at each
-square for 150 steps (the fire may move, so older counts as unfelt) and, per
-warmth level (0..7), a delta-rule correction (rate 0.1) to the valence of
+square for 400 steps (the fire may move, so older counts as unfelt) and, per
+warmth level (0..7), a delta-rule correction (rate 0.2) to the valence of
 entering a square and of resting, learned from the part of each outcome the
 plain valence does not already explain. The planner adds the correction for the
 first step of each move and for resting. Local, no gradients (D2, D33); warmth
-has no label, a level only comes to mean "costly" by having cost. Values are
-first values, set before any run; not tuned.
+has no label, a level only comes to mean "costly" by having cost. The first
+values were rate 0.1, memory 150, set before any run; tuned on spent seeds
+(below).
+
+## Tuning (spent seeds 101-110 only, contained world, W arm; Nano OK'd 2026-12-21)
+Rule pinned before the grid ran: pick the lowest mean late burns; ties (within
+0.5) go to the faster recovery; reject any whose night energy is more than 1
+below N's 33.4; confirm on the spreading world. Grid, mean late burns / band /
+night energy / recovery:
+| rate \ memory | 50 | 150 | 400 |
+|---|---|---|---|
+| 0.05 | 6.6 / .158 / 32.7 / 575 | 5.5 / .186 / 32.6 / 575 | 5.8 / .218 / 32.6 / 800 |
+| 0.1 | 5.3 / .185 / 33.3 / 425 | 4.2 / .156 / 33.4 / 575 | 4.4 / .195 / 32.7 / 525 |
+| 0.2 | 4.8 / .174 / 32.8 / 550 | 4.0 / .149 / 33.0 / 675 | **3.6 / .174 / 32.8 / 450** |
+
+The rule picks rate 0.2, memory 400, now `Warmth::TUNED`. Ten seeds and nine
+cells: the gaps between neighbouring cells are within what ten seeds can
+move, so this is a direction (faster and longer memory help), not a clean
+optimum. Spreading-world confirmation, 0.2/400 vs the first values 0.1/150: late
+burns 10.3 vs 9.4, band 0.201 vs 0.186, night 32.7 vs 32.6, recovery 275 vs
+375: mixed, and N is 11.4 / 0.149 / 31.5 / 425. Kept per the rule; it can be
+reverted to 0.1/150 by editing `Warmth::TUNED`.
 
 ## W vs N read (spent seeds 101-110, `bin fire`, raw means, not a verdict)
 Late = steps 3,001-4,000; band = share of late night steps in warmth without
@@ -94,9 +114,11 @@ burning; recovery = steps after the move at 2,000 (cap 2,000).
 | world | arm | burns early | burns late | band | night energy | recovery |
 |---|---|---|---|---|---|---|
 | contained | N | 5.5 | 7.3 | 0.187 | 33.4 | 700 |
-| contained | W | 4.7 | 4.2 | 0.156 | 33.4 | 575 |
+| contained | W (0.1/150) | 4.7 | 4.2 | 0.156 | 33.4 | 575 |
+| contained | W (0.2/400) | 5.2 | 3.6 | 0.174 | 32.8 | 450 |
 | spreading | N | 8.1 | 11.4 | 0.149 | 31.5 | 425 |
-| spreading | W | 7.5 | 9.4 | 0.186 | 32.6 | 375 |
+| spreading | W (0.1/150) | 7.5 | 9.4 | 0.186 | 32.6 | 375 |
+| spreading | W (0.2/400) | 8.1 | 10.3 | 0.201 | 32.7 | 275 |
 
 Reading (ten seeds, no intervals, so only a direction): W burns less late in
 both worlds and recovers a little faster; the band share and night energy do
@@ -105,6 +127,5 @@ home test have not been read. Whether this passes marks 1-5 is for the judged
 run, on a fresh block Nano OKs.
 
 ## Next
-Tune W on spent seeds if wanted (disclose the range), then judge once on a
-fresh block Nano OKs; any default flip is its own PR (D1). W is not on a
+Judge once on a fresh block Nano OKs, W at `Warmth::TUNED` against N; any default flip is its own PR (D1). W is not on a
 routing-table route yet (a later PR if kept).
