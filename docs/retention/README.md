@@ -175,8 +175,8 @@ walls-up walking tests, views known after each stage.
 
 Smoke on spent 101–102. Preview on spent 201–210: nothing is tuned there; it
 only decides whether the stiffness arm is built, and tunes its λ if so.
-Judge once on 200 fresh seeds, reserved, not allocated: the 200 after
-#1164's block (3701–3900 if #1184 takes 3301–3500 and #1164 3501–3700). If
+Judge once on 200 fresh seeds: 3701–3900, allocated by D226 (reserved by
+D122 as the 200 after #1164's block). If
 #633 accepts a different learner or walking length (#1184, D113), the
 preview is redone with it and disclosed before judging.
 
@@ -190,6 +190,8 @@ both frozen at the later stage's start. Ruled local (QA.md § Learners).
 201–210, docs/stiffness's pick rule, one λ judged.
 
 Run: `cargo run --release --bin retention -- --clones --from F --seeds N`.
+Judging run: 8 shards of 25 (`.github/judge/run.sh`, `--out`), read together
+by `report.sh` (`--merge runs --expect 3701-3900`), D226.
 
 ### Preview (spent 201–210), not a verdict
 

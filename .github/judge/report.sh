@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Reads every shard's walls.csv under runs/ together: the whole block 5501-5700
-# or nothing (D217).
+# Reads every shard's retention.csv under runs/ together: the whole block
+# 3701-3900 or nothing (D226).
 set -euo pipefail
-cargo build --release --bin walls
-./target/release/walls --from 5501 --seeds 200 --cap 100 --merge runs | tee runs/report.txt
+cargo build --release --bin retention
+./target/release/retention --clones --merge runs --expect 3701-3900 | tee runs/report.txt
