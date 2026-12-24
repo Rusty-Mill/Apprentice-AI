@@ -312,7 +312,7 @@ both are `Recall::default()`, N with `completion: None`, P as shipped. Marks
 steps, (d) barren sleeps as a count, as D171 corrected. Reported only, never
 judged: meals in barren and raised worlds, home wrong after 300 steps. The
 report prints N, P and raw P-N for every measure beside the percentages
-(`raised_meals` added to `bin prior` for this, Codex P2 on PR #125, before
+(`raised_meals`, summed over both upbringings, added to `bin prior` for this, Codex P2 on PR #125, before
 any fresh seed ran).
 
 Tuning: none. Seeds 101-110 (spent) disclosed as a smoke, one run, nothing

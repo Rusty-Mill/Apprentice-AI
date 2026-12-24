@@ -93,7 +93,10 @@ const MEASURES: [Measure; 9] = [
     ("raised_sleeps", |l| f64::from(l.raised.sleeps)),
     ("home_wrong_100", |l| f64::from(l.home.0)),
     ("home_wrong_300", |l| f64::from(l.home.1)),
-    ("raised_meals", |l| f64::from(l.raised.meals)),
+    ("raised_meals", |l| {
+        let all = l.bush_raised.iter().chain(&l.barren_raised);
+        f64::from(all.map(|s| s.meals).sum::<u32>())
+    }),
 ];
 
 /// A seed's measures (MEASURES order) under each arm.
