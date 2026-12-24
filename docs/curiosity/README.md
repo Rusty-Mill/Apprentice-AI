@@ -75,8 +75,82 @@ run the noise block is also visited for staleness and on the way elsewhere.
 This is a reference for a fix, not a verdict (D151): the likely levers are
 block size, windows, and Q37 (an exploration bonus for never-seen blocks).
 
+## Judging (card #444, pinned before the run, D13)
+
+Candidate: `Curiosity::default()` (weight 5, block 4, windows 40/10) as built
+in PR #93, nothing recast. R = the same mind without it
+(`Setting::from(Recall::default())`, felt mushroom on as default), C = R plus
+`Apprentice::curious`. Paired seed by seed, D12 (geometric mean of (x+1)/(b+1),
+90% interval, raw difference beside each %), 200 fresh seeds **5901-6100**
+judged once by `bin curiosity_judge` (8 shards of 25, label `judge`).
+
+Lives per seed: the changing-world lives of docs/changing-world (20,000 bush
+steps, then F = all food moves or W = half the walls move, then 10,000
+steps) and the noise fixture of `bin curiosity` (3,000 bush steps, the
+reference's busiest block replaced by random sensings, its second busiest as
+the twin). Eight marks, none a headline, mutually exclusive by construction:
+
+1. F steps to adapt <= +10%.
+2. F sleeps in steps 1-2,000 <= +10%.
+3. F meals in steps 1-2,000 >= -10%.
+4. F sleeps in steps 8,001-10,000 <= +10% (the long-term cost).
+5. W steps to adapt <= +10%.
+6. W sleeps in steps 1-2,000 <= +10%.
+7. Steps in the noise block <= -10% (the drive is not drawn to noise).
+8. Steps in its twin block <= +10% (the avoidance is specific to the noise).
+
+Met = the whole 90% interval clears the bar; missed = it all falls short;
+else unclear. Reported, never a gate (D151): bush sleeps and meals over 3,000
+steps, as raw and %.
+
+**Reading**: all eight met -> a default flip may be offered, in its own PR
+with Nano's OK and the D15 home test (hard limit, not run here). Any missed
+or unclear -> stays off; the miss names the piece to fix (D151: block size and
+windows for 7/8, Q37 for a never-seen block, weight for 1-6), then a new card
+and a new block. Nothing is dropped.
+
+**Tuning disclosure** (spent seeds 101-110, 3,000 bush steps, means R/C of
+sleeps, meals, noise-block steps, twin steps): the PR #93 default
+12.6/14.0, 190.6/186.9, 635.7/477.2, 406.1/465.9. Tried and not adopted:
+window 20 (14.8, 185.7, 572.4, 329.4); window 80 (13.5, 188.0, 539.6,
+405.8); block 2 (23.9, 168.4, 348.8, 518.5); block 8 (14.6, 185.9, 543.7,
+477.5). Window 80 looks the most noise-specific (noise -15%, twin 0%) but
+its gain is within what 10 seeds can show, so the default stays and
+candidate selection is not made on 10 seeds. `bin curiosity` gained
+`--block/--window/--check` for this; the fixture moved to `src/noise.rs`.
+
+## Results (2026-12-24, judge run 51513717479, PR #126 head e422a4c, seeds 5901-6100 SPENT)
+
+200 of 200 seeds, 8 shards, report job green. Offline re-check: the shard
+artifacts merged by hand give a byte-identical report; 400 rows = 200 seeds x 2
+arms exactly, no duplicate or missing row. After Codex's P2 the merge also
+rejects a repeated seed-arm row within a file (test
+`a_duplicated_seed_arm_row_fails_closed`); the frozen run is unchanged.
+
+| mark | C vs R (typical change, 90%) | raw C - R | verdict |
+|---|---|---|---|
+| 1. F steps to adapt <= +10% | +6.8% [-0.0, +14.1] | +17.41 [-15.24, +50.07] | unclear |
+| 2. F sleeps 1-2,000 <= +10% | +30.6% [+22.2, +39.5] | +1.09 [+0.78, +1.40] | **missed** |
+| 3. F meals 1-2,000 >= -10% | -1.5% [-2.0, -1.1] | -2.16 [-2.81, -1.51] | met |
+| 4. F sleeps 8,001-10,000 <= +10% | +5.5% [-1.2, +12.7] | +0.23 [+0.01, +0.44] | unclear |
+| 5. W steps to adapt <= +10% | -11.4% [-22.2, +0.9] | -433.43 [-806.07, -60.79] | met |
+| 6. W sleeps 1-2,000 <= +10% | +29.4% [+16.5, +43.6] | +0.77 [-0.05, +1.58] | **missed** |
+| 7. noise-block steps <= -10% | -14.6% [-22.1, -6.5] | -192.35 [-227.65, -157.05] | unclear |
+| 8. twin-block steps <= +10% | +9.8% [+1.6, +18.7] | -4.33 [-23.29, +14.64] | unclear |
+
+Reported only: bush sleeps (3,000 steps) +16.4% [+13.3, +19.5], raw +2.31;
+bush meals -2.8% [-3.2, -2.5], raw -5.35.
+
+**Reading (pinned): a mark missed -> stays off; fix the piece (D151).**
+Not dropped, nothing flipped. What the numbers say: curiosity does not hurt
+adapting (marks 3, 5 met, 1 and 4 unclear at the +10% edge) and does draw
+away from noise (-14.6%, raw -192 steps, but the interval's upper end sits at
+-6.5%, short of -10%). Its cost is sleeps: about +1 per 2,000 steps right
+after a change and +2.3 per 3,000 bush steps, because exploring spends
+energy while hungry-ish. The lever is the hunger gate (`1 - hunger`) or a
+smaller weight, then a new card and a new block (needs Nano's OK).
+
 ## Seeds
 
-Nothing fresh is spent here. #1189 (PR #92) holds 4301-4500 (its Q36). A
-#444 judging run, if Nano OKs one, would take **4501+**; none is reserved
-until he does.
+#444's judging block **5901-6100 is spent**. Next fresh from this card:
+none allocated. #1189 (PR #92) holds 4301-4500.
