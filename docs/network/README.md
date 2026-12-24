@@ -310,8 +310,10 @@ the blend by map confidence, never a drop). Arms as `bin prior` prints them:
 both are `Recall::default()`, N with `completion: None`, P as shipped. Marks
 (a)-(e) are **exactly the table above, unrecast** (D13, D69); (b) per 1,000
 steps, (d) barren sleeps as a count, as D171 corrected. Reported only, never
-judged: meals in barren and raised worlds, home wrong after 300 steps, raw
-differences beside every percentage.
+judged: meals in barren and raised worlds, home wrong after 300 steps. The
+report prints N, P and raw P-N for every measure beside the percentages
+(`raised_meals` added to `bin prior` for this, Codex P2 on PR #125, before
+any fresh seed ran).
 
 Tuning: none. Seeds 101-110 (spent) disclosed as a smoke, one run, nothing
 changed after it: (a) -5% [-14%, +5%] unclear, (b) sleeps +8% [-9%, +29%]
