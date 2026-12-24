@@ -119,9 +119,38 @@ its gain is within what 10 seeds can show, so the default stays and
 candidate selection is not made on 10 seeds. `bin curiosity` gained
 `--block/--window/--check` for this; the fixture moved to `src/noise.rs`.
 
+## Results (2026-12-24, judge run 51513717479, PR #126 head e422a4c, seeds 5901-6100 SPENT)
+
+200 of 200 seeds, 8 shards, report job green. Offline re-check: the shard
+artifacts merged by hand give a byte-identical report; 400 rows = 200 seeds x 2
+arms exactly, no duplicate or missing row. After Codex's P2 the merge also
+rejects a repeated seed-arm row within a file (test
+`a_duplicated_seed_arm_row_fails_closed`); the frozen run is unchanged.
+
+| mark | C vs R (typical change, 90%) | raw C - R | verdict |
+|---|---|---|---|
+| 1. F steps to adapt <= +10% | +6.8% [-0.0, +14.1] | +17.41 [-15.24, +50.07] | unclear |
+| 2. F sleeps 1-2,000 <= +10% | +30.6% [+22.2, +39.5] | +1.09 [+0.78, +1.40] | **missed** |
+| 3. F meals 1-2,000 >= -10% | -1.5% [-2.0, -1.1] | -2.16 [-2.81, -1.51] | met |
+| 4. F sleeps 8,001-10,000 <= +10% | +5.5% [-1.2, +12.7] | +0.23 [+0.01, +0.44] | unclear |
+| 5. W steps to adapt <= +10% | -11.4% [-22.2, +0.9] | -433.43 [-806.07, -60.79] | met |
+| 6. W sleeps 1-2,000 <= +10% | +29.4% [+16.5, +43.6] | +0.77 [-0.05, +1.58] | **missed** |
+| 7. noise-block steps <= -10% | -14.6% [-22.1, -6.5] | -192.35 [-227.65, -157.05] | unclear |
+| 8. twin-block steps <= +10% | +9.8% [+1.6, +18.7] | -4.33 [-23.29, +14.64] | unclear |
+
+Reported only: bush sleeps (3,000 steps) +16.4% [+13.3, +19.5], raw +2.31;
+bush meals -2.8% [-3.2, -2.5], raw -5.35.
+
+**Reading (pinned): a mark missed -> stays off; fix the piece (D151).**
+Not dropped, nothing flipped. What the numbers say: curiosity does not hurt
+adapting (marks 3, 5 met, 1 and 4 unclear at the +10% edge) and does draw
+away from noise (-14.6%, raw -192 steps, but the interval's upper end sits at
+-6.5%, short of -10%). Its cost is sleeps: about +1 per 2,000 steps right
+after a change and +2.3 per 3,000 bush steps, because exploring spends
+energy while hungry-ish. The lever is the hunger gate (`1 - hunger`) or a
+smaller weight, then a new card and a new block (needs Nano's OK).
+
 ## Seeds
 
-#444's judging block is **5901-6100**, allocated by the coordinator after
-Nano's "ok, allocate" (he named no range; the range is the allocator's
-reading), spent once when the judge run starts. Nothing fresh was spent
-before it. #1189 (PR #92) holds 4301-4500.
+#444's judging block **5901-6100 is spent**. Next fresh from this card:
+none allocated. #1189 (PR #92) holds 4301-4500.

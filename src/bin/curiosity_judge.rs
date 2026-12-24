@@ -199,7 +199,8 @@ fn parse(text: &str) -> Result<Vec<(u64, [Values; 2])>, Error> {
             *x = s.parse()?;
         }
         match rows.iter_mut().find(|r| r.0 == seed) {
-            Some(r) => r.1[arm] = v,
+            Some(r) if r.1[arm][0].is_nan() => r.1[arm] = v,
+            Some(_) => return Err(format!("seed {seed} arm {} appears twice", f[1]).into()),
             None => {
                 let mut arms = [[f64::NAN; MEASURES.len()]; 2];
                 arms[arm] = v;
@@ -414,6 +415,15 @@ mod tests {
     fn csv_round_trips() {
         let r = rows(3);
         assert_eq!(parse(&csv(&r)).unwrap(), r);
+    }
+
+    #[test]
+    fn a_duplicated_seed_arm_row_fails_closed() {
+        let mut text = csv(&rows(2));
+        let dup = text.lines().nth(1).unwrap().to_string();
+        text.push_str(&dup);
+        text.push('\n');
+        assert!(parse(&text).is_err());
     }
 
     #[test]
