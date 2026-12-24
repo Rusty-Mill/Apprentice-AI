@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Walls re-judge (card #1164, D217): the capped clone learner (`--cap 100`,
-# Life::CAPPED) on fresh seeds 5501-5700, 8 shards of 25, judged once. Marks
-# and life as pinned in docs/walls. Block allocated by Nano's "OK" in the
-# project thread (2026-12-21), see D14 and the D row for this run. Never rerun
-# an old run: a rerun reuses its SHA and script.
+# Card #1185 re-measurement (Nano: "ok, allocate", 2026-12-24; D226; card #1722 order: judging is
+# measurement, not permission, D151). Wired as run.sh for this PR only; main keeps
+# net_fix's. Step 2 prior (weight 0.5, floor 0, docs/hippo) on vs off, 8 shards of
+# 25 on seeds 6101-6300, spent once this runs. BLOCK may be overridden by env.
 set -euo pipefail
+BLOCK="${BLOCK:-6101}"  # 6101-6300, spent once this runs (D226)
 SHARD="${SHARD:?SHARD (0-7) is set by the workflow}"
-BLOCK=5501
 FROM=$((BLOCK + 25 * SHARD))
-cargo build --release --bin walls
+cargo build --release --bin hippo_prior
 mkdir -p "runs/shard-$SHARD"
-./target/release/walls --from "$FROM" --seeds 25 --cap 100 \
-  --out "runs/shard-$SHARD" | tee "runs/shard-$SHARD/walls.txt"
+./target/release/hippo_prior --long --from "$FROM" --seeds 25 --weight 0.5 --floor 0 \
+  --out "runs/shard-$SHARD" | tee "runs/shard-$SHARD/hippo_prior.txt"

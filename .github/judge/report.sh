@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Reads every shard's walls.csv under runs/ together: the whole block 5501-5700
-# or nothing (D217).
+# Wired as report.sh for this PR only (measurement run, 6101-6300). Reads every
+# shard's hippo_prior.csv under runs/ together; fails closed: needs the BLOCK
+# the shards used, and the binary accepts exactly that 200-seed set.
 set -euo pipefail
-cargo build --release --bin walls
-./target/release/walls --from 5501 --seeds 200 --cap 100 --merge runs | tee runs/report.txt
+BLOCK="${BLOCK:-6101}"
+cargo build --release --bin hippo_prior
+./target/release/hippo_prior --merge runs --block "$BLOCK" | tee runs/report.txt
