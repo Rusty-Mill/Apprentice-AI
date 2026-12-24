@@ -330,8 +330,10 @@ that the harness runs and nothing blows up.
 Judge run 51589684101 (PR #128, head 33d9213), fresh seeds 6301-6500, both
 arms today's `Recall::default()` with the completion net off (N) vs as
 shipped (P), paired per seed, 90% intervals, marks unrecast. **Every mark
-met; the net as shipped is a small real gain in first-visit loss with no
-cost in any guard.** Raw means are N, P, P-N.
+met: the net as shipped shows a small gain in first-visit loss, and every
+guard stayed within its pinned tolerance (not shown to cost nothing: home
+wrong is +0.045 with an upper end of +0.136, barren sleeps +0.10 with an upper
+end of +6%).** Raw means are N, P, P-N.
 
 | Mark | Change P vs N | Raw (N -> P) | Verdict |
 |---|---|---|---|
@@ -341,7 +343,13 @@ cost in any guard.** Raw means are N, P, P-N.
 | c. home wrong per test, raw | +0.045 [-0.046, +0.136] | 0.305 -> 0.350 | met (<= +0.25) |
 | d. barren sleeps | +1% [-4%, +6%] | 8.15 -> 8.25 (+0.10) | met |
 | d. raised sleeps | -0% [-2%, +2%] | 28.48 -> 28.47 (-0.015) | met |
-| e. byte identity (off) | | | CI goldens pass |
+| e. byte identity (off) | | | not re-established by this run (see below) |
+
+Mark (e) is historical evidence, not this run's: D206 recorded that
+`completion: None` restores the pre-flip golden hashes; the golden tests that
+CI runs use the shipped default (completion on) and their whole-life test is
+ignored there, so they say nothing about the off arm. No new identity run was
+made, and none on 101-102 is claimed here.
 
 Reported only: barren meals 138.0 -> 137.2 (-0.8), raised meals 455.6 -> 455.2
 (-0.4), home wrong after 300 steps 0.62 -> 0.77 (+0.145, not a mark). The
