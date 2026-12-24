@@ -323,5 +323,40 @@ that the harness runs and nothing blows up.
 
 **Judged once on fresh seeds 6301-6500**, 8 shards of 25, held scripts
 `.github/judge/prior-run.sh` and `prior-report.sh` (the run-only judge PR sets BLOCK=6301; merged by
-`prior --merge runs --expect 6301-6500`). Run id to follow.
+`prior --merge runs --expect 6301-6500`). 
+
+### Result (D236)
+
+Judge run 51589684101 (PR #128; runner head 33d9213c573b8fbe3812a70b66c260dd19a34ee7, tested merge candidate
+8e9fd445be809300475e1689087c88513fa46601 = 33d9213c573b8fbe3812a70b66c260dd19a34ee7 merged into main 9603f6bf1d4f4dfbd116928423d6bba6dbf964db, as the report job prints), fresh seeds 6301-6500, both
+arms today's `Recall::default()` with the completion net off (N) vs as
+shipped (P), paired per seed, 90% intervals, marks unrecast. **Marks (a)-(d)
+met (e is historical, below): the net as shipped shows a small gain in first-visit loss, and every
+guard stayed within its pinned tolerance (not shown to cost nothing: home
+wrong is +0.045 with an upper end of +0.136, barren sleeps +0.10 with an upper
+end of +6%).** Raw means are N, P, P-N.
+
+| Mark | Change P vs N | Raw (N -> P) | Verdict |
+|---|---|---|---|
+| a. first-visit loss, nats | -5% [-7%, -3%] | 0.627 -> 0.542 (-0.086) | met (bar <= -3%) |
+| b. bush sleeps per 1k | -0% [-4%, +3%] | 1.951 -> 1.958 (+0.006) | met |
+| b. bush meals per 1k | -0% [-0%, +0%] | 72.07 -> 71.98 (-0.09) | met |
+| c. home wrong per test, raw | +0.045 [-0.046, +0.136] | 0.305 -> 0.350 | met (<= +0.25) |
+| d. barren sleeps | +1% [-4%, +6%] | 8.15 -> 8.25 (+0.10) | met |
+| d. raised sleeps | -0% [-2%, +2%] | 28.48 -> 28.47 (-0.015) | met |
+| e. byte identity (off) | | | not re-established by this run (see below) |
+
+Mark (e) is historical evidence, not this run's: D206 recorded that
+`completion: None` restores the pre-flip golden hashes; the golden tests that
+CI runs use the shipped default (completion on) and their whole-life test is
+ignored there, so they say nothing about the off arm. No new identity run was
+made, and none on 101-102 is claimed here.
+
+Reported only: barren meals 138.0 -> 137.2 (-0.8), raised meals 455.6 -> 455.2
+(-0.4), home wrong after 300 steps 0.62 -> 0.77 (+0.145, not a mark). The
+earlier barren-sleeps drift (+9% on 4301-4500) is gone (+1% [-4%, +6%]).
+Reading (D151): the flip stands; the gain is modest because the worlds are iid
+and only borders carry structure (a). The first-visit bar is met by a hair
+(upper end -3%). No fix, flip or revert follows; the blend by map confidence
+stays an unbuilt option. Seeds 6301-6500 are spent.
 
