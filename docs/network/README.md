@@ -329,8 +329,8 @@ that the harness runs and nothing blows up.
 
 Judge run 51589684101 (PR #128, head 33d9213), fresh seeds 6301-6500, both
 arms today's `Recall::default()` with the completion net off (N) vs as
-shipped (P), paired per seed, 90% intervals, marks unrecast. **Every mark
-met: the net as shipped shows a small gain in first-visit loss, and every
+shipped (P), paired per seed, 90% intervals, marks unrecast. **Marks (a)-(d)
+met (e is historical, below): the net as shipped shows a small gain in first-visit loss, and every
 guard stayed within its pinned tolerance (not shown to cost nothing: home
 wrong is +0.045 with an upper end of +0.136, barren sleeps +0.10 with an upper
 end of +6%).** Raw means are N, P, P-N.
