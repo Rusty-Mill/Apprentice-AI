@@ -299,3 +299,29 @@ default())`; set `completion: None` for the global prior (the six golden
 hashes before the flip come back). `bin prior` pins N as `completion: None`
 explicitly and gains `--merge DIR` for shard reports. Measurement is on hold: a block of fresh seeds (none allocated; 5101-5300 is spent) waits on the owner's receipt. The result is a measurement, not a permission: a miss means a fix
 (the blend by map confidence), never a drop.
+
+## Prior: re-judge of the default (D227)
+
+The flip (D206) is unmeasured, and the runtime default has moved since the
+4301-4500 run: dreams now teach the completion net (D216), the map replay
+budget, network replay and the clone prior are on. This is **a measurement of
+today's default, with no change to the piece** (D151: a miss would mean a fix,
+the blend by map confidence, never a drop). Arms as `bin prior` prints them:
+both are `Recall::default()`, N with `completion: None`, P as shipped. Marks
+(a)-(e) are **exactly the table above, unrecast** (D13, D69); (b) per 1,000
+steps, (d) barren sleeps as a count, as D171 corrected. Reported only, never
+judged: meals in barren and raised worlds, home wrong after 300 steps. The
+report prints N, P and raw P-N for every measure beside the percentages
+(`raised_meals`, summed over both upbringings, added to `bin prior` for this, Codex P2 on PR #125, before
+any fresh seed ran).
+
+Tuning: none. Seeds 101-110 (spent) disclosed as a smoke, one run, nothing
+changed after it: (a) -5% [-14%, +5%] unclear, (b) sleeps +8% [-9%, +29%]
+unclear, meals -1% [-2%, +1%], (d) barren sleeps -16% [-33%, +6%], raised -14%
+[-19%, -8%], (c) raw -0.10 [-0.40, +0.20]. Ten seeds are noise; the point is
+that the harness runs and nothing blows up.
+
+**Judged once on fresh seeds 6301-6500**, 8 shards of 25, held scripts
+`.github/judge/prior-run.sh` and `prior-report.sh` (the run-only judge PR sets BLOCK=6301; merged by
+`prior --merge runs --expect 6301-6500`). Run id to follow.
+

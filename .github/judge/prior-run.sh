@@ -6,10 +6,10 @@
 # `judge-N` artifacts (stdout plus runs/shard-N/) and the `report` artifact.
 #
 # Card #1189 flip (D206; Nano's order 2026-12-12 for the flip only): completion
-# net on (default) vs off, marks pinned in docs/network § Prior. No seed block
-# is allocated: 5101-5300 and 5301-5500 are spent (D202, D204).
-# The run needs BLOCK, the block's first seed, set only on Nano's decision;
-# the label-only workflow does not set it, so it stops before building.
+# net on (default) vs off, marks pinned in docs/network § Prior. Block 6301-6500
+# is allocated to this run (D227), but this script still needs BLOCK=6301 set
+# by the caller (the guard in tests/judge_scripts.rs keeps a plain label run
+# from building); the run-only judge PR sets it.
 set -euo pipefail
 SHARD="${SHARD:?SHARD (0-7) is set by the workflow}"
 BLOCK="${BLOCK:?no seed block is allocated (D206); set BLOCK to its first seed only on the owner decision}"

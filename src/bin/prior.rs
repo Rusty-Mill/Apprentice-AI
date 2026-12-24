@@ -82,7 +82,7 @@ fn per_1k(count: u32) -> f64 {
 
 /// Per-seed measures, in CSV column order. First-visit loss is per first
 /// sighting, in nats, over the bush test world.
-const MEASURES: [Measure; 8] = [
+const MEASURES: [Measure; 9] = [
     ("first_loss", |l| {
         l.bush.traffic.first_loss_milli as f64 / 1000.0 / (l.bush.traffic.firsts.max(1)) as f64
     }),
@@ -93,6 +93,10 @@ const MEASURES: [Measure; 8] = [
     ("raised_sleeps", |l| f64::from(l.raised.sleeps)),
     ("home_wrong_100", |l| f64::from(l.home.0)),
     ("home_wrong_300", |l| f64::from(l.home.1)),
+    ("raised_meals", |l| {
+        let all = l.bush_raised.iter().chain(&l.barren_raised);
+        f64::from(all.map(|s| s.meals).sum::<u32>())
+    }),
 ];
 
 /// A seed's measures (MEASURES order) under each arm.
@@ -186,12 +190,17 @@ fn report(rows: &[Row]) -> Result<(), Error> {
         i.hi,
         i.at_most(0.25)
     );
-    println!("Means ({}):", NAMES.join(", "));
+    println!("Means ({}, raw P-N):", NAMES.join(", "));
     for (i, (name, _)) in MEASURES.iter().enumerate() {
-        let means: Vec<String> = (0..NAMES.len())
-            .map(|s| format!("{:.3}", mean(&column(rows, s, i))))
+        let means: Vec<f64> = (0..NAMES.len())
+            .map(|s| mean(&column(rows, s, i)))
             .collect();
-        println!("   {name}: {}", means.join(", "));
+        println!(
+            "   {name}: {:.3}, {:.3}, {:+.3}",
+            means[0],
+            means[1],
+            means[1] - means[0]
+        );
     }
     Ok(())
 }
