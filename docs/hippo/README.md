@@ -213,3 +213,20 @@ Why: the 4701–4900 run left mark 4 **unclear** (−3% [−5, −1] against a b
 Same single candidate (prior on, w 0.5, floor 0 = the default) vs the same code with it off, paired per seed, 200 seeds, 8 shards, one GitHub run (run-only PR, not to be merged), D12 90% intervals, met only if the whole interval is on the right side. **The marks are exactly those pinned above (marks 1–4, 6a–6c, 6c per D186), not recast (D69).** Mark 4 is the one under test; every other mark is a guard that must stay met, including the D15 home test (raw wrong per test ≤ +0.25, upper end). Mark 5 (byte identity off) is a test-suite property, not re-run here. Home at 300 steps is reported only.
 
 Readings: mark 4 met → the first-visit benefit is established; unclear again → report unclear (not a miss); a guard missed → fix the piece (D151). No default flip or revert follows from this run (the prior is already on, D195); any change is its own PR with Nano's OK (D1).
+
+#### Result (2026-12-24, seeds 6101–6300, run 51511852781, PR #123)
+
+Prior on (P) vs off (N), 200 seeds, 8 shards merged with the exact-block check; marks as pinned above, not recast. Full report: `docs/hippo/report_6101-6300.txt`.
+
+| mark | read | verdict |
+|---|---|---|
+| 4 first-visit loss (≤ −3%) | −4% [−6, −1] (means N 0.601, P 0.541) | unclear |
+| 1 bush sleeps (≤ +5%) / meals (≥ −5%) | +2% [−1, +6] (1.995 → 2.022) / −0% [−0, +0] | unclear / met |
+| 3 barren / raised sleeps (≤ +10%) | −7% [−11, −2] (8.205 → 7.500) / −0% [−2, +2] | met / met |
+| 6a food: meals / loss | −0% [−1, +0] / −1% [−3, +2] | met / met |
+| 6a walls: meals / loss | −0% [−1, +1] / −3% [−7, −0] | met / met |
+| 6b carry ratio (≥ −5%) | +1% [−1, +2] | met |
+| 6c relearn P−N (≤ +0.05) | +0.012 [−0.019, +0.043] | met |
+| 2 home wrong per test (≤ +0.25 raw) | +0.080 [−0.001, +0.161] (0.245 → 0.325) | met |
+
+Reading: no mark missed. Mark 4 is unclear again (point −4%, interval −6 to −1: the upper end does not clear the −3% bar); across both blocks the benefit is consistently about −3% to −4% and always real in sign, never shown at the pinned bar. Bush sleeps are unclear (upper end +6% vs +5%), +0.03 sleeps per 1,000 steps raw; on 4701–4900 it was met (+1% [−2,+4]). Home wrong +0.08 raw is inside the D15 limit but is the largest guard drift seen; watch it. Nothing is claimed beyond "does not clearly hurt, benefit small". No flip or revert (prior already on, D195); a fix is a new candidate on new seeds.
