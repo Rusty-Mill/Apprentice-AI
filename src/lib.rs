@@ -34,6 +34,7 @@ pub mod model;
 pub mod mushroom;
 pub mod network;
 pub mod neuromod;
+pub mod noise;
 pub mod patroller;
 pub mod patterns;
 pub mod peer;

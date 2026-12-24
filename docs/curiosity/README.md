@@ -75,8 +75,53 @@ run the noise block is also visited for staleness and on the way elsewhere.
 This is a reference for a fix, not a verdict (D151): the likely levers are
 block size, windows, and Q37 (an exploration bonus for never-seen blocks).
 
+## Judging (card #444, pinned before the run, D13)
+
+Candidate: `Curiosity::default()` (weight 5, block 4, windows 40/10) as built
+in PR #93, nothing recast. R = the same mind without it
+(`Setting::from(Recall::default())`, felt mushroom on as default), C = R plus
+`Apprentice::curious`. Paired seed by seed, D12 (geometric mean of (x+1)/(b+1),
+90% interval, raw difference beside each %), 200 fresh seeds **5901-6100**
+judged once by `bin curiosity_judge` (8 shards of 25, label `judge`).
+
+Lives per seed: the changing-world lives of docs/changing-world (20,000 bush
+steps, then F = all food moves or W = half the walls move, then 10,000
+steps) and the noise fixture of `bin curiosity` (3,000 bush steps, the
+reference's busiest block replaced by random sensings, its second busiest as
+the twin). Eight marks, none a headline, mutually exclusive by construction:
+
+1. F steps to adapt <= +10%.
+2. F sleeps in steps 1-2,000 <= +10%.
+3. F meals in steps 1-2,000 >= -10%.
+4. F sleeps in steps 8,001-10,000 <= +10% (the long-term cost).
+5. W steps to adapt <= +10%.
+6. W sleeps in steps 1-2,000 <= +10%.
+7. Steps in the noise block <= -10% (the drive is not drawn to noise).
+8. Steps in its twin block <= +10% (the avoidance is specific to the noise).
+
+Met = the whole 90% interval clears the bar; missed = it all falls short;
+else unclear. Reported, never a gate (D151): bush sleeps and meals over 3,000
+steps, as raw and %.
+
+**Reading**: all eight met -> a default flip may be offered, in its own PR
+with Nano's OK and the D15 home test (hard limit, not run here). Any missed
+or unclear -> stays off; the miss names the piece to fix (D151: block size and
+windows for 7/8, Q37 for a never-seen block, weight for 1-6), then a new card
+and a new block. Nothing is dropped.
+
+**Tuning disclosure** (spent seeds 101-110, 3,000 bush steps, means R/C of
+sleeps, meals, noise-block steps, twin steps): the PR #93 default
+12.6/14.0, 190.6/186.9, 635.7/477.2, 406.1/465.9. Tried and not adopted:
+window 20 (14.8, 185.7, 572.4, 329.4); window 80 (13.5, 188.0, 539.6,
+405.8); block 2 (23.9, 168.4, 348.8, 518.5); block 8 (14.6, 185.9, 543.7,
+477.5). Window 80 looks the most noise-specific (noise -15%, twin 0%) but
+its gain is within what 10 seeds can show, so the default stays and
+candidate selection is not made on 10 seeds. `bin curiosity` gained
+`--block/--window/--check` for this; the fixture moved to `src/noise.rs`.
+
 ## Seeds
 
-Nothing fresh is spent here. #1189 (PR #92) holds 4301-4500 (its Q36). A
-#444 judging run, if Nano OKs one, would take **4501+**; none is reserved
-until he does.
+#444's judging block is **5901-6100**, allocated by the coordinator after
+Nano's "ok, allocate" (he named no range; the range is the allocator's
+reading), spent once when the judge run starts. Nothing fresh was spent
+before it. #1189 (PR #92) holds 4301-4500.

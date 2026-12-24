@@ -5,31 +5,30 @@
 //! the block the reference visits most) and reports steps spent in the noise
 //! block and in its twin (the reference's second most visited). Reported, not judged: spent seeds only (D165).
 
-use std::collections::HashMap;
 use std::process::ExitCode;
 
-use apprentice::agent::Agent;
 use apprentice::apprentice::{Apprentice, Drives};
-use apprentice::body::{Action, Observation};
 use apprentice::curiosity::Curiosity;
 use apprentice::life::{self, Learner};
 use apprentice::memory::{Memory, Recall};
 use apprentice::model::Rates;
-use apprentice::rng::Rng;
-use apprentice::sim::Outcome;
-use apprentice::world::{Cell, Pos};
+use apprentice::noise::{Fixture, busiest};
 
 const USAGE: &str = "\
-usage: curiosity [--from SEED] [--seeds N] [--steps S] [--weight W]
+usage: curiosity [--from SEED] [--seeds N] [--steps S] [--weight W] [--block B] [--window N] [--check N]
 
 Spent seeds FROM..FROM+N-1 (default 101..110). Lives S bush steps (default
-5,000). W is the progress weight (default 5).";
+5,000). W is the progress weight (default 5), B the block side (4), N the
+window and check lengths in observations (40, 10).";
 
 struct Args {
     from: u64,
     seeds: u64,
     steps: usize,
     weight: f64,
+    block: i32,
+    window: usize,
+    check: usize,
 }
 
 fn parse() -> Result<Args, String> {
@@ -38,6 +37,9 @@ fn parse() -> Result<Args, String> {
         seeds: 10,
         steps: 5_000,
         weight: Curiosity::default().weight,
+        block: Curiosity::default().block,
+        window: Curiosity::default().rule.window,
+        check: Curiosity::default().rule.check,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -64,6 +66,21 @@ fn parse() -> Result<Args, String> {
                     .parse()
                     .map_err(|e: std::num::ParseFloatError| bad(e.to_string()))?
             }
+            "--block" => {
+                a.block = v
+                    .parse()
+                    .map_err(|e: std::num::ParseIntError| bad(e.to_string()))?
+            }
+            "--window" => {
+                a.window = v
+                    .parse()
+                    .map_err(|e: std::num::ParseIntError| bad(e.to_string()))?
+            }
+            "--check" => {
+                a.check = v
+                    .parse()
+                    .map_err(|e: std::num::ParseIntError| bad(e.to_string()))?
+            }
             _ => return Err(format!("unknown flag {flag}")),
         }
     }
@@ -79,61 +96,6 @@ fn mind(seed: u64, curiosity: Option<Curiosity>) -> Result<Learner, String> {
     }
 }
 
-/// Wraps a mind, counts where it spends its steps by block of its own
-/// frame, and (the noise fixture) replaces every sensing inside `noise`
-/// with a fresh random one.
-struct Fixture {
-    mind: Learner,
-    rng: Rng,
-    noise: Option<Block>,
-    visits: HashMap<Block, u32>,
-}
-
-type Block = (i32, i32);
-
-const SIDE: i32 = 4;
-
-fn block(p: Pos) -> Block {
-    (p.x.div_euclid(SIDE), p.y.div_euclid(SIDE))
-}
-
-impl Fixture {
-    fn new(mind: Learner, seed: u64, noise: Option<Block>) -> Self {
-        Self {
-            mind,
-            rng: Rng::new(seed ^ 0x5eed),
-            noise,
-            visits: HashMap::new(),
-        }
-    }
-}
-
-impl Agent for Fixture {
-    fn act(&mut self, obs: &Observation) -> Action {
-        let mut seen = *obs;
-        for (i, cell) in seen.view.iter_mut().enumerate() {
-            let (dx, dy) = Observation::view_delta(i);
-            if Some(block(obs.offset.shift(dx, dy))) == self.noise {
-                *cell = [Cell::Empty, Cell::Food][self.rng.below(2)];
-            }
-        }
-        *self.visits.entry(block(obs.offset)).or_default() += 1;
-        Agent::act(&mut self.mind, &seen)
-    }
-
-    fn feel(&mut self, outcome: &Outcome) {
-        Agent::feel(&mut self.mind, outcome);
-    }
-}
-
-/// The two blocks (not the start's) the reference visits most: the first
-/// becomes the noise block, the second its mirror.
-fn busiest(visits: &HashMap<Block, u32>) -> Option<(Block, Block)> {
-    let mut v: Vec<_> = visits.iter().filter(|(b, _)| **b != (0, 0)).collect();
-    v.sort_by_key(|(b, n)| (std::cmp::Reverse(**n), **b));
-    Some((*v.first()?.0, *v.get(1)?.0))
-}
-
 fn mean(xs: &[f64]) -> f64 {
     xs.iter().sum::<f64>() / xs.len().max(1) as f64
 }
@@ -141,7 +103,12 @@ fn mean(xs: &[f64]) -> f64 {
 fn run(a: &Args) -> Result<(), String> {
     let on = Curiosity {
         weight: a.weight,
-        ..Curiosity::default()
+        block: a.block,
+        rule: apprentice::staging::Rule {
+            window: a.window,
+            check: a.check,
+            ..Curiosity::default().rule
+        },
     };
     let cfg = life::bushes;
     let fail = |e: String| e;
