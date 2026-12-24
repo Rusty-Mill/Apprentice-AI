@@ -205,3 +205,11 @@ Nano said "go" on 2026-12-18; card #1722 frames this as measurement, not permiss
 | 2 home wrong per test (≤ +0.25 raw) | −0.030 [−0.114, +0.054] | met |
 
 Reading: no mark missed. The headline benefit, mark 4, is **unclear** (point −3%, interval −5 to −1: the upper end does not clear the −3% bar), so the prior is shown not to hurt but its first-visit benefit is not established at the pinned bar. The walls first-visit loss that worried the 10-seed tuning rows (+26% unclear) is −2% [−5, +1] at 200 seeds: not borne out. Home wrong at 300 steps (reported only) is +0.07 [−0.03, +0.17]. Marks are not recast.
+
+### Re-measurement on fresh seeds 6101–6300 (D226, pinned 2026-12-24 before any run)
+
+Why: the 4701–4900 run left mark 4 **unclear** (−3% [−5, −1] against a bar of ≤ −3%); no mark was missed, so D151's "fix the piece" does not apply and no new candidate is needed. Seeds 6101–6300 were allocated by the coordinator under Nano's "ok, allocate" (2026-12-24 04:41Z); checked against open PRs and branches, no overlap.
+
+Same single candidate (prior on, w 0.5, floor 0 = the default) vs the same code with it off, paired per seed, 200 seeds, 8 shards, one GitHub run (run-only PR, not to be merged), D12 90% intervals, met only if the whole interval is on the right side. **The marks are exactly those pinned above (marks 1–4, 6a–6c, 6c per D186), not recast (D69).** Mark 4 is the one under test; every other mark is a guard that must stay met, including the D15 home test (raw wrong per test ≤ +0.25, upper end). Mark 5 (byte identity off) is a test-suite property, not re-run here. Home at 300 steps is reported only.
+
+Readings: mark 4 met → the first-visit benefit is established; unclear again → report unclear (not a miss); a guard missed → fix the piece (D151). No default flip or revert follows from this run (the prior is already on, D195); any change is its own PR with Nano's OK (D1).
