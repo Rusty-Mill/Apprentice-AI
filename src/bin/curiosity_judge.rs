@@ -167,11 +167,13 @@ fn lives(seeds: &[u64]) -> Result<Vec<(u64, [Values; 2])>, Error> {
     Ok(all)
 }
 
+/// The exact first line of a shard.
+fn header() -> String {
+    format!("seed,arm,{}", MEASURES.join(","))
+}
+
 fn csv(all: &[(u64, [Values; 2])]) -> String {
-    let mut out = String::from("seed,arm");
-    for m in MEASURES {
-        out.push_str(&format!(",{m}"));
-    }
+    let mut out = header();
     out.push('\n');
     for (seed, arms) in all {
         for (name, v) in ARMS.iter().zip(arms) {
@@ -187,16 +189,23 @@ fn csv(all: &[(u64, [Values; 2])]) -> String {
 
 fn parse(text: &str) -> Result<Vec<(u64, [Values; 2])>, Error> {
     let mut rows: Vec<(u64, [Values; 2])> = vec![];
-    for line in text.lines().skip(1) {
+    let mut lines = text.lines();
+    if lines.next() != Some(header().as_str()) {
+        return Err("shard header is not the expected one".into());
+    }
+    for line in lines {
         let f: Vec<&str> = line.split(',').collect();
         if f.len() != 2 + MEASURES.len() {
             return Err(format!("bad row: {line}").into());
         }
         let seed: u64 = f[0].parse()?;
         let arm = ARMS.iter().position(|a| *a == f[1]).ok_or("bad arm")?;
-        let mut v = [0.0; MEASURES.len()];
+        let mut v: Values = [0.0; MEASURES.len()];
         for (x, s) in v.iter_mut().zip(&f[2..]) {
             *x = s.parse()?;
+        }
+        if v.iter().any(|x| !x.is_finite()) {
+            return Err(format!("seed {seed} arm {} has a nonfinite value", f[1]).into());
         }
         match rows.iter_mut().find(|r| r.0 == seed) {
             Some(r) if r.1[arm][0].is_nan() => r.1[arm] = v,
@@ -424,6 +433,18 @@ mod tests {
         text.push_str(&dup);
         text.push('\n');
         assert!(parse(&text).is_err());
+    }
+
+    #[test]
+    fn a_nonfinite_value_or_a_wrong_header_fails_closed() {
+        let good = csv(&rows(1));
+        assert!(parse(&good).is_ok());
+        let nan = good.replacen(",1,1,1,", ",NaN,1,1,", 1);
+        assert_ne!(nan, good);
+        assert!(parse(&nan).is_err());
+        let headerless: String = good.lines().skip(1).collect::<Vec<_>>().join("\n");
+        assert!(parse(&headerless).is_err());
+        assert!(parse(&good.replacen("f_steps", "w_steps", 1)).is_err());
     }
 
     #[test]
