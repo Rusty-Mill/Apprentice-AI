@@ -323,5 +323,31 @@ that the harness runs and nothing blows up.
 
 **Judged once on fresh seeds 6301-6500**, 8 shards of 25, held scripts
 `.github/judge/prior-run.sh` and `prior-report.sh` (the run-only judge PR sets BLOCK=6301; merged by
-`prior --merge runs --expect 6301-6500`). Run id to follow.
+`prior --merge runs --expect 6301-6500`). 
+
+### Result (D236)
+
+Judge run 51589684101 (PR #128, head 33d9213), fresh seeds 6301-6500, both
+arms today's `Recall::default()` with the completion net off (N) vs as
+shipped (P), paired per seed, 90% intervals, marks unrecast. **Every mark
+met; the net as shipped is a small real gain in first-visit loss with no
+cost in any guard.** Raw means are N, P, P-N.
+
+| Mark | Change P vs N | Raw (N -> P) | Verdict |
+|---|---|---|---|
+| a. first-visit loss, nats | -5% [-7%, -3%] | 0.627 -> 0.542 (-0.086) | met (bar <= -3%) |
+| b. bush sleeps per 1k | -0% [-4%, +3%] | 1.951 -> 1.958 (+0.006) | met |
+| b. bush meals per 1k | -0% [-0%, +0%] | 72.07 -> 71.98 (-0.09) | met |
+| c. home wrong per test, raw | +0.045 [-0.046, +0.136] | 0.305 -> 0.350 | met (<= +0.25) |
+| d. barren sleeps | +1% [-4%, +6%] | 8.15 -> 8.25 (+0.10) | met |
+| d. raised sleeps | -0% [-2%, +2%] | 28.48 -> 28.47 (-0.015) | met |
+| e. byte identity (off) | | | CI goldens pass |
+
+Reported only: barren meals 138.0 -> 137.2 (-0.8), raised meals 455.6 -> 455.2
+(-0.4), home wrong after 300 steps 0.62 -> 0.77 (+0.145, not a mark). The
+earlier barren-sleeps drift (+9% on 4301-4500) is gone (+1% [-4%, +6%]).
+Reading (D151): the flip stands; the gain is modest because the worlds are iid
+and only borders carry structure (a). The first-visit bar is met by a hair
+(upper end -3%). No fix, flip or revert follows; the blend by map confidence
+stays an unbuilt option. Seeds 6301-6500 are spent.
 
