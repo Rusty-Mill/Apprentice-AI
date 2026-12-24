@@ -239,7 +239,7 @@ it turns in the centre, and then in agreement with A. The e-prop mark T
 assumed shared weights; here "untouched" looks like the mechanism of not
 forgetting rather than a sign of too little training.
 
-## Results (seeds 3701-3900): no forgetting (D227)
+## Results (seeds 3701-3900): no forgetting (D237)
 
 Judged once, run 51514808237 (PR #124, head a22ea09), 200 of 200 seeds
 merged, marks and readings as pinned above; nothing recast. Full output:
