@@ -159,7 +159,7 @@ impl Progress {
         let (e, b) = blocks
             .iter()
             .fold((0.0, 0.0), |a, x| (a.0 + x.0, a.1 + x.1));
-        (b > 0.0).then(|| e / b)
+        (b > 0.0).then_some(e / b)
     }
 
     fn label(&self, e: f64) -> Label {

@@ -176,7 +176,7 @@ impl Ledger {
                 a + t.iter().sum::<u64>(),
             )
         });
-        (all > 0).then(|| hit as f64 / all as f64)
+        (all > 0).then_some(hit as f64 / all as f64)
     }
 
     /// Purity of one concept holding everything: the commonest truth's share.
@@ -198,7 +198,7 @@ impl Ledger {
             .rows
             .iter()
             .fold((0, 0), |(k, l), r| (k + r.kept, l + r.later));
-        (later > 0).then(|| kept as f64 / later as f64)
+        (later > 0).then_some(kept as f64 / later as f64)
     }
 }
 

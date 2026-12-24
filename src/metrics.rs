@@ -53,7 +53,7 @@ impl Metrics {
     }
 
     pub fn summary(&self) -> Summary {
-        let mean = |sum: u64, n: u64| (n > 0).then(|| sum as f64 / n as f64);
+        let mean = |sum: u64, n: u64| (n > 0).then_some(sum as f64 / n as f64);
         Summary {
             steps: self.steps,
             meals: self.meals,
