@@ -327,7 +327,8 @@ that the harness runs and nothing blows up.
 
 ### Result (D236)
 
-Judge run 51589684101 (PR #128, head 33d9213), fresh seeds 6301-6500, both
+Judge run 51589684101 (PR #128; runner head 33d9213, tested merge candidate
+8e9fd44 = 33d9213 merged into main 9603f6b, as the report job prints), fresh seeds 6301-6500, both
 arms today's `Recall::default()` with the completion net off (N) vs as
 shipped (P), paired per seed, 90% intervals, marks unrecast. **Marks (a)-(d)
 met (e is historical, below): the net as shipped shows a small gain in first-visit loss, and every
