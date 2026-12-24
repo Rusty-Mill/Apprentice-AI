@@ -117,3 +117,8 @@ Harvest pack: starts empty. The expert adds a question here only when one was ac
 - Q: What did "tune on spent seeds" (2026-12-21) authorize for the warmth learner? - A: The 3x3 rate/memory grid on spent seeds 101-110 and setting `Warmth::TUNED` to the rule's pick (0.2/400); no judging, fresh seeds, default flip or merge (D221, D222, D224).
 - Q: How strong is the tuned pick? - A: A direction, not an optimum: 10 seeds, neighbouring cells within noise, spreading-world confirmation mixed; revert by editing `Warmth::TUNED` (D224, docs/fire/README.md § Tuning).
 - Q: Which D/Q numbers were free? - A: main ends D223 (PR #119 merged); open PR #114 (draft, run-only) holds none; used D224, no new Q (checked 2026-12-21).
+
+## Card #513 unparked: next candidate (2026-12-24)
+- Q: Next candidate after the surprise rule missed M2: stiffness on the pattern net, an age-capped lo, or other? Is stiffness local (D2/D33)? - A: Stiffness (D197's named fallback) next; local and allowed if importance is per-weight and from local errors only, no cross-layer gradient. Age-capped lo is held in reserve and needs its own locality ruling. D226.
+- Q: Same card or new, and do M1-M4 carry over? - A: New card (one candidate per run, D13); M1-M4 carry over unchanged by reference (M2 at 60 steps, D207), pinned in the new README before any run. D227.
+- Q: Which seeds? - A: Tune on spent 101-110 (smoke 101-102), lambda grid {1,3,10,30}. 4901-5100 is not spent and not re-pointed; judging needs Nano's word (Q89). D227.

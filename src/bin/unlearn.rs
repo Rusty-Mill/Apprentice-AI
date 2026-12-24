@@ -20,14 +20,14 @@ use apprentice::sim::{Config, Event, Regrowth, Sim, SimError};
 use apprentice::world::{Cell, Pos};
 
 const USAGE: &str = "\
-usage: unlearn [--seeds N] [--from SEED] [--out DIR] [--lo RATE --tau N [--ease K]] [--burst STEPS]
+usage: unlearn [--seeds N] [--from SEED] [--out DIR] [--lo RATE --tau N [--ease K]] [--stiff LAMBDA] [--burst STEPS]
 
 Seeds FROM..FROM+N-1 (default 1..10). For upbringings of 1,000, 3,000 and
 9,000 steps in the bush world, prints how many seeds believed eaten bushes
 grow back, how long that belief took to fall below 0.5 in a world where they
 never do, and futile returns early and late; writes DIR/unlearn.csv (default
 DIR: runs/unlearn). With --lo and --tau, patterns learn at a rate that follows
-each context's surprise (D173); also prints a noise burst test (docs/evidence); --burst STEPS runs
+each context's surprise (D173); with --stiff, each pattern-net weight brakes itself by how far it has moved (D226); also prints a noise burst test (docs/evidence); --burst STEPS runs
 only that test, with a burst of STEPS barren steps.";
 
 type Error = Box<dyn std::error::Error>;
@@ -75,20 +75,24 @@ fn barren(bushes: &Config) -> Config {
 }
 
 /// Recall with the surprise rule `rule`, or today's fixed rate.
-fn recall(rule: Option<Surprise>) -> Recall {
+fn recall(rule: Rule) -> Recall {
     Recall {
         pattern_net: Some(PatternNet {
-            surprise: rule,
+            surprise: rule.0,
+            stiffness: rule.1,
             ..PatternNet::default()
         }),
         ..Recall::default()
     }
 }
 
+/// The surprise rule and the stiffness strength under test (both off = today).
+type Rule = (Option<Surprise>, Option<f64>);
+
 /// Noise burst: after `UPBRINGINGS[1]` steps in the bush world, `len`
 /// steps in the barren world, then back. Belief before, at the burst's end,
 /// and `RECOVER` steps after it.
-fn burst(seed: u64, rule: Option<Surprise>, len: usize) -> Result<(f64, f64, f64), SimError> {
+fn burst(seed: u64, rule: Rule, len: usize) -> Result<(f64, f64, f64), SimError> {
     let bushes = Setup::for_change(Change::Food).config;
     let memory = Memory::new(Rates::default(), recall(rule));
     let mut mind = Apprentice::with_model(Drives::default(), memory, seed);
@@ -108,7 +112,7 @@ fn burst(seed: u64, rule: Option<Surprise>, len: usize) -> Result<(f64, f64, f64
     Ok((before, ended, belief(&mind)))
 }
 
-fn live(upbringing: usize, seed: u64, rule: Option<Surprise>) -> Result<Life, SimError> {
+fn live(upbringing: usize, seed: u64, rule: Rule) -> Result<Life, SimError> {
     let bushes = Setup::for_change(Change::Food).config;
     let memory = Memory::new(Rates::default(), recall(rule));
     let mut mind = Apprentice::with_model(Drives::default(), memory, seed);
@@ -170,13 +174,14 @@ fn median(mut xs: Vec<f64>) -> f64 {
 
 /// Parsed flags: seed count, first seed, output directory.
 /// Seeds, first seed, output directory, surprise rule, burst-only length.
-type Parsed = (u64, u64, PathBuf, Option<Surprise>, Option<usize>);
+type Parsed = (u64, u64, PathBuf, Rule, Option<usize>);
 
 fn parse(args: &[String]) -> Result<Parsed, String> {
     let (mut seeds, mut from, mut out) = (10, 1, PathBuf::from("runs/unlearn"));
     let (mut lo, mut tau): (Option<f64>, Option<f64>) = (None, None);
     let mut only = None;
     let mut ease = 1.0;
+    let mut stiff: Option<f64> = None;
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let value = it.next().ok_or(format!("{flag} needs a value"))?;
@@ -186,6 +191,7 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
             "--from" => from = number()?,
             "--out" => out = PathBuf::from(value),
             "--burst" => only = Some(value.parse().map_err(|_| format!("bad {flag}: {value}"))?),
+            "--stiff" => stiff = Some(value.parse().map_err(|_| format!("bad {flag}: {value}"))?),
             "--ease" => ease = value.parse().map_err(|_| format!("bad {flag}: {value}"))?,
             "--lo" => lo = Some(value.parse().map_err(|_| format!("bad {flag}: {value}"))?),
             "--tau" => tau = Some(value.parse().map_err(|_| format!("bad {flag}: {value}"))?),
@@ -202,14 +208,14 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
         }
         _ => return Err("--lo (0, 0.2] and --tau >= 1 go together".into()),
     };
-    Ok((seeds, from, out, rule, only))
+    Ok((seeds, from, out, (rule, stiff), only))
 }
 
 fn execute(
     seeds: u64,
     from: u64,
     out: &PathBuf,
-    rule: Option<Surprise>,
+    rule: Rule,
     only: Option<usize>,
 ) -> Result<(), Error> {
     let len = only.unwrap_or(BURST);
