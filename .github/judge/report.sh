@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Reads every shard's walls.csv under runs/ together: the whole block 5501-5700
-# or nothing (D217).
+# Reads every shard's curiosity.csv under runs/ together: the whole block
+# 5901-6100 or nothing (card #444).
 set -euo pipefail
-cargo build --release --bin walls
-./target/release/walls --from 5501 --seeds 200 --cap 100 --merge runs | tee runs/report.txt
+cargo build --release --bin curiosity_judge
+./target/release/curiosity_judge --merge runs --expect 5901-6100 | tee runs/report.txt
