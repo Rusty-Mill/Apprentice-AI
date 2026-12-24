@@ -238,3 +238,26 @@ between views, so a later stage changes the centre's turning rows only when
 it turns in the centre, and then in agreement with A. The e-prop mark T
 assumed shared weights; here "untouched" looks like the mechanism of not
 forgetting rather than a sign of too little training.
+
+## Results (seeds 3701-3900): no forgetting (D227)
+
+Judged once, run 51514808237 (PR #124, head a22ea09), 200 of 200 seeds
+merged, marks and readings as pinned above; nothing recast. Full output:
+`clones-3701-3900-report.txt`. Raw accuracies beside the drops:
+
+| Mark | Control | Life | Drop | Rule | Touched (life / control) | Reading |
+|---|---|---|---|---|---|---|
+| M1 turning after walking | 1.000 | 1.000 | +0.000 [+0.000, +0.000] | held | x0.55 [x0.54, x0.55], untouched | no evidence |
+| M2 walking after walls, kept | 0.987 | 0.973 | +0.014 [+0.012, +0.015] | held | x3.00 [x2.96, x3.05], touched | **no forgetting** |
+| M3 turning after walls | 1.000 | 1.000 | +0.000 [+0.000, +0.000] | held | x0.82 [x0.81, x0.82], untouched | no evidence |
+
+- M2 all steps (Q31's other reading): 0.990 vs 0.977, drop +0.014
+  [+0.012, +0.015], held, so Q31 changes no reading.
+- Turning is 1.000 after A, B and C on every arm. M1 and M3 are "no
+  evidence" as D124 expected: walking added 2.6x (walls 6.2x) A's counts on
+  the centre's turning rows, but the controls added 8 to 15 times more.
+- Reported, not judged: the walls-up walking test drops +0.055 [+0.052,
+  +0.057] (0.979 to 0.924), "forgot" by the rule. That test scores the walls
+  world, where C changed what is true; it matches docs/walls's finding
+  (D160/D225), not a loss of B's knowledge.
+- Stiffness arm (D123) is not built: nothing forgot.
