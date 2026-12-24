@@ -46,6 +46,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         seed: 0,
         rare: None,
         surprise: None,
+        stiffness: None,
     };
     let mut out = PathBuf::from("runs/patterns-net");
     let mut range = None;

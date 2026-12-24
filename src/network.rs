@@ -69,6 +69,14 @@ enum Brake {
     Gather(Vec<f64>),
     /// Each parameter's updates are scaled by its own factor.
     Hold(Vec<f64>),
+    /// Always on, no phases (card #513): each update is scaled by
+    /// `1 / (1 + strength · Ω / Ω̄)` from the parameter's own running Ω, then
+    /// Ω grows by the free update's size. Ω̄ is this link's mean Ω.
+    Live {
+        strength: f64,
+        sizes: Vec<f64>,
+        total: f64,
+    },
 }
 
 /// Connections from one layer to the next.
@@ -91,6 +99,21 @@ impl Brake {
                 delta
             }
             Self::Hold(scales) => delta * scales[k],
+            Self::Live {
+                strength,
+                sizes,
+                total,
+            } => {
+                let mean = *total / sizes.len().max(1) as f64;
+                let scale = if mean > 0.0 {
+                    1.0 / (1.0 + *strength * sizes[k] / mean)
+                } else {
+                    1.0
+                };
+                sizes[k] += delta.abs();
+                *total += delta.abs();
+                delta * scale
+            }
         }
     }
 }
@@ -211,7 +234,7 @@ impl Net {
             .iter()
             .flat_map(|l| match &l.brake {
                 Brake::Gather(sizes) => sizes.clone(),
-                Brake::Off | Brake::Hold(_) => Vec::new(),
+                Brake::Off | Brake::Hold(_) | Brake::Live { .. } => Vec::new(),
             })
             .collect();
         let mean = gathered.iter().sum::<f64>() / gathered.len().max(1) as f64;
@@ -224,6 +247,19 @@ impl Net {
                         .collect(),
                 ),
                 _ => Brake::Off,
+            };
+        }
+    }
+
+    /// From now on every parameter brakes itself by how much it has already
+    /// moved, with no phases and no label (card #513). Nothing is shared
+    /// between parameters beyond each link's mean.
+    pub fn stiffen_live(&mut self, strength: f64) {
+        for link in &mut self.links {
+            link.brake = Brake::Live {
+                strength,
+                sizes: vec![0.0; link.weights.len() + link.bias.len()],
+                total: 0.0,
             };
         }
     }

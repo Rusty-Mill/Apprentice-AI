@@ -100,6 +100,9 @@ pub struct PatternNet {
     /// The rate follows each context's recent surprise (D173); `None` keeps
     /// it fixed at `rate`.
     pub surprise: Option<Surprise>,
+    /// Per-weight stiffness strength λ, live from the start (card #513,
+    /// D226); `None` is the plain learner.
+    pub stiffness: Option<f64>,
 }
 
 /// Surprise-weighted rate (D173): a context's rate runs from `lo` (beliefs
@@ -132,6 +135,7 @@ impl Default for PatternNet {
             seed: 0,
             rare: None,
             surprise: None,
+            stiffness: None,
         }
     }
 }
@@ -252,13 +256,12 @@ impl Patterns {
     pub fn with_net(rate: f64, min: u32, net: PatternNet) -> Self {
         let size = |n: usize| NonZeroUsize::new(n).unwrap_or(NonZeroUsize::MIN);
         let sizes = [size(FEATURES), net.hidden, size(KINDS)];
+        let mut general = Net::one_hidden(sizes, net.rate, NET_LEARNING, net.seed);
+        if let Some(strength) = net.stiffness {
+            general.stiffen_live(strength);
+        }
         Self {
-            general: Store::Net(Box::new(Net::one_hidden(
-                sizes,
-                net.rate,
-                NET_LEARNING,
-                net.seed,
-            ))),
+            general: Store::Net(Box::new(general)),
             rare: net.rare,
             surprise: net.surprise.map(|s| (s, net.rate)),
             ..Self::new(rate, min)
@@ -484,14 +487,17 @@ mod tests {
     /// Belief in regrowth after `burst` contradicting samples, once 600
     /// regrowth samples have been learned.
     fn after_burst(rule: Option<Surprise>, burst: usize) -> f64 {
-        let mut p = Patterns::with_net(
-            0.05,
-            5,
+        after(
             PatternNet {
                 surprise: rule,
                 ..net(64, 0.2)
             },
-        );
+            burst,
+        )
+    }
+
+    fn after(net: PatternNet, burst: usize) -> f64 {
+        let mut p = Patterns::with_net(0.05, 5, net);
         let sleeps = |p: &mut Patterns, seen: Cell, samples: usize| {
             for i in 0..samples {
                 p.learn(Last::Ate, 40, None, seen);
@@ -516,6 +522,18 @@ mod tests {
         let (fixed, steady) = (after_burst(None, 3), after_burst(rule, 3));
         assert!(steady > fixed + 0.1, "fixed {fixed}, surprise {steady}");
         assert!(after_burst(rule, 400) < 0.3, "never lets go");
+    }
+
+    #[test]
+    fn stiff_weights_resist_a_short_burst_but_yield_to_a_long_one() {
+        let stiff = PatternNet {
+            stiffness: Some(10.0),
+            ..net(64, 0.2)
+        };
+        let (plain, held) = (after(net(64, 0.2), 60), after(stiff, 60));
+        assert!(held > plain + 0.05, "plain {plain}, stiff {held}");
+        assert!(after(stiff, 1_000) < 0.3, "never lets go");
+        assert_eq!(PatternNet::default().stiffness, None);
     }
 
     #[test]
@@ -567,6 +585,7 @@ mod tests {
             seed: 1,
             rare: None,
             surprise: None,
+            stiffness: None,
         }
     }
 
