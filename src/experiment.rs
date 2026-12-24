@@ -57,7 +57,7 @@ impl Snapshot {
             .filter_map(|(b, &r)| b.map(|b| (b, r)))
             .collect();
         let right = seen.iter().filter(|(b, r)| b == r).count();
-        (!seen.is_empty()).then(|| right as f64 / seen.len() as f64)
+        (!seen.is_empty()).then_some(right as f64 / seen.len() as f64)
     }
 
     /// Fraction of real squares ever seen.

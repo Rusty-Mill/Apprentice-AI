@@ -952,7 +952,7 @@ fn majority(values: &[usize], window: usize) -> Option<f64> {
     let most = (0..SIDES)
         .map(|v| tail.iter().filter(|&&x| x == v).count())
         .max()?;
-    (!tail.is_empty()).then(|| most as f64 / tail.len() as f64)
+    (!tail.is_empty()).then_some(most as f64 / tail.len() as f64)
 }
 
 /// The GRU ceiling check's settings (see `docs/facing/README.md`).
