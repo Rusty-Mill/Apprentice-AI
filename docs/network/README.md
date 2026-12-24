@@ -322,6 +322,6 @@ unclear, meals -1% [-2%, +1%], (d) barren sleeps -16% [-33%, +6%], raised -14%
 that the harness runs and nothing blows up.
 
 **Judged once on fresh seeds 6301-6500**, 8 shards of 25, held scripts
-`.github/judge/prior-run.sh` and `prior-report.sh` (BLOCK=6301, merged by
+`.github/judge/prior-run.sh` and `prior-report.sh` (the run-only judge PR sets BLOCK=6301; merged by
 `prior --merge runs --expect 6301-6500`). Run id to follow.
 

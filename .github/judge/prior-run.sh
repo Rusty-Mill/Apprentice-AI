@@ -7,11 +7,12 @@
 #
 # Card #1189 flip (D206; Nano's order 2026-12-12 for the flip only): completion
 # net on (default) vs off, marks pinned in docs/network § Prior. Block 6301-6500
-# allocated to this run (D227); still held: copy over run.sh/report.sh in the
-# judge PR only.
+# is allocated to this run (D227), but this script still needs BLOCK=6301 set
+# by the caller (the guard in tests/judge_scripts.rs keeps a plain label run
+# from building); the run-only judge PR sets it.
 set -euo pipefail
 SHARD="${SHARD:?SHARD (0-7) is set by the workflow}"
-BLOCK=6301
+BLOCK="${BLOCK:?no seed block is allocated (D206); set BLOCK to its first seed only on the owner decision}"
 FROM=$((BLOCK + 25 * SHARD))
 echo "candidate $(git rev-parse HEAD 2>/dev/null || echo unknown) block $BLOCK-$((BLOCK + 199)) shard $SHARD"
 cargo build --release --bin prior
