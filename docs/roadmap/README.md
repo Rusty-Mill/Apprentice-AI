@@ -41,7 +41,7 @@ view, the "remember" test). #1737, #1739, #1740 stay in M6.
 Swap test (D239) is an additive mark pinned in the E1/E3 cards before any run:
 teach, replace the LLM, ask again; the answer must come from the brain's links
 (zeroed links must fail it). A notes file or LLM-side memory is not allowed.
-Single-sitting v1; a checkpoint across days is Q90/Q22.
+Sitting down on another day uses resume by replay (D146, docs/conversation § Safety: seed, dials and the full input log rebuild the mind; a bit-for-bit live-session replay test is required before relying on it, not yet built). A real checkpoint is Q22; Q90 asks only whether it is needed for v1.
 
 ## Dates (guesses)
 | Milestone | Old | New |
@@ -58,7 +58,7 @@ Single-sitting v1; a checkpoint across days is Q90/Q22.
 | Epic | Stale or gate wording | Reworded |
 |---|---|---|
 | #1134 M1 | prompt order ends at done cards | "#633/#1184 done. Walls not learned (D225); fix #1983. Close when #1983 is judged and #707/#1796 are done or re-homed to M2. Q11 (D35) still applies." |
-| #531 M2 | "#1187 last, on whatever representation wins" (candidate on trial); "#444 after #631"; "#1189 can start now" (done) | "The net and its pieces are the architecture (D151). Children are fix-and-measure on long-run measures. #1185 is judged on lasting learning, not against the hand-coded apprentice. #444 stays off with a fix card. #1187 sits on the hidden layer (D217). Close when every piece is on or has a named fix card." |
+| #531 M2 | "#1187 last, on whatever representation wins" (candidate on trial); "#444 after #631"; "#1189 can start now" (done) | "The net and its pieces are the architecture (D151). Children are fix-and-measure on long-run measures. #1185 is judged on lasting learning, not against the hand-coded apprentice. #444 stays off with a fix card. #1187 sits on the hidden layer (D217). Close only when every piece is on, breaks nothing (D15) and shows lasting learning, adapting and not forgetting; a fix card tracks a miss but does not close the milestone." |
 | #1136 M3 | none | add: first slice is #1988, which pieces are on and what each is doing |
 | #1138 M4 | "parked until #531 Done" | "Parked per D4/D150 except the thin-slice cards pending Q91. Needs-only caregiver allowed (D44). After MC: #518 and #1194." |
 | #1139 M5 | "#1223 gates #443" (done; #443 built off); "knowledge is mostly one world's map" (net prior now on, D206) | "Headline measure: adaptation after a world change. Seasons and moving food (#1708) read with the #1219 harness." |
