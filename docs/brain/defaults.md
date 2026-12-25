@@ -59,6 +59,8 @@ net, dreaming) and `Recall::clone_prior`.
 | Stiffness | Not in the grid apprentice (#1165, #1796) |
 | Look merging | Not built (PR #84 closed, D154) |
 | Staged waking | Dropped (D208) |
+| Landmarks (`Recall::landmarks`) | **Held off by Nano's call (D188)**: all D168 marks met, but it trades strangers right 537 to 528/600 for changed-home 180 to 189/200. A later flip is a new ask, own PR |
+| Warmth learner (docs/fire) | Off, **not judged** (built on spent seeds only, walls-first gate waived for the build, D204); no measured safety yet. Not on a route |
 | Caregiver, mentor, language, peers | Parked (D4, D44) |
 
 Open lead for the gate: fewer naps means fewer consolidations, so the
@@ -66,3 +68,30 @@ apprentice reaches zero energy more often (sleeps up while naps fall 96%).
 A fix would keep the small diary but still consolidate (e.g. a time-based nap
 when the diary is empty of surprises). Needs a Mill Board fix card; no fresh
 seeds are spent on it until Nano allocates a block.
+
+## Refresh (2026-12-25, main 25870ce, card #1987)
+Read from `Recall::default()` (src/memory.rs), `Apprentice::with_model`
+(modulation `Modulation::TUNED`, mushroom `Graft::FELT`). Supersedes the
+tables above where they differ.
+
+| Piece | Default now |
+|---|---|
+| Revisit 1/128, patterns network, neuromod gain, felt mushroom, 24 routes | On (D72, D5, D82, D94/D95) |
+| Network replay fix (`fixed_net`: fair mix, boost 1.25, budget 200/64) | On |
+| Map replay budget 144 | On (D204) |
+| Clone-forecast prior | On |
+| Completion-net prior | On (D206); re-judged on 6301-6500, marks met (PR #129) |
+| Dreaming | On (D216) |
+| Active-memory gate | **Off, breaks sleeps** (bush +140%, barren +41% on 101-110). Fix card #1902 |
+| Curiosity | **Off, breaks sleeps** (F +30.6%, W +29.4%, 5901-6100, D230). Fix card #1998 (hunger gate or smaller weight; a new seed block needs Nano's OK) |
+| Stiffness | Not in the grid apprentice. Clone learner forgets nothing (#1165, PR #124, 3701-3900), so nothing to switch on there; pattern-net stiffness (#1796/#513, PR #127) tuned, marks not met |
+| Look merging | Not built (PR #84 closed, D154) |
+| Staged waking | Dropped (D208) |
+| Caregiver, mentor, language, peers | Parked (D4, D44) |
+
+The felt mushroom is already on (D94/D95); the "stays off until #1702" line
+in card #1987's scope predates that and is stale. Apart from the explicit holds above (gate and curiosity break sleeps; landmarks held
+by Nano, D188; warmth unjudged), no piece that breaks nothing is still
+off, so this audit flips nothing. Cards #1189
+and #1165 are done; their "default change needs Nano's OK" and "fresh
+block" wording is superseded by D151/#1722 (measurement, not permission).
