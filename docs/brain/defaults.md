@@ -83,13 +83,14 @@ tables above where they differ.
 | Completion-net prior | On (D206); re-judged on 6301-6500, marks met (PR #129) |
 | Dreaming | On (D216) |
 | Active-memory gate | **Off, breaks sleeps** (bush +140%, barren +41% on 101-110). Fix card #1902 |
+| Curiosity | **Off, breaks sleeps** (F +30.6%, W +29.4%, 5901-6100, D230). No fix card yet: hunger gate or smaller weight needs a card and a new seed block (Nano's OK) |
 | Stiffness | Not in the grid apprentice. Clone learner forgets nothing (#1165, PR #124, 3701-3900), so nothing to switch on there; pattern-net stiffness (#1796/#513, PR #127) tuned, marks not met |
 | Look merging | Not built (PR #84 closed, D154) |
 | Staged waking | Dropped (D208) |
 | Caregiver, mentor, language, peers | Parked (D4, D44) |
 
 The felt mushroom is already on (D94/D95); the "stays off until #1702" line
-in card #1987's scope predates that and is stale. Apart from the explicit holds above (gate breaks sleeps; landmarks held
+in card #1987's scope predates that and is stale. Apart from the explicit holds above (gate and curiosity break sleeps; landmarks held
 by Nano, D188; warmth unjudged), no piece that breaks nothing is still
 off, so this audit flips nothing. Cards #1189
 and #1165 are done; their "default change needs Nano's OK" and "fresh
