@@ -93,11 +93,15 @@ and never as the region's own status.
 ## Brain pieces (card #1988)
 
 The sidebar lists each brain piece with its default and whether a run had it
-on. Both come from code, never typed: `apprentice::pieces` asks the same
-question of `Setting::from(Recall::default())` (the default) and of the run's
-setting and dials (active). `brain --growth FILE` reads the first run's
-`pieces` from a `growth.json` (docs/growth); without it the list shows the
-defaults and reads every piece as active. The staging CSVs carry no setting,
-so the pieces come from the growth log, not from the staged lives. Orange
-marks a piece where the run departs from the default. Read-only: no learner
-or simulation change.
+on at birth. Both come from code, never typed: `apprentice::pieces` asks the
+same question of `Setting::from(Recall::default())` (the default, recomputed
+each time the page is built, never read from a log) and of the run's setting
+and dials (activity). `brain --growth FILE` joins the first run's `pieces`
+from a `growth.json` (docs/growth) by piece name; a piece the log lacks or
+gives no boolean for reads unknown. Without `--growth` every run column is
+unknown and only defaults show. The staging CSVs carry no setting, so the
+activity is a separate source, named on the page by the growth run's name
+and seed, and is not tied to the selected life. "At birth" means the initial
+setting and dials; a dial turned mid-life is shown on the growth page's
+dials table, not in these rows. Orange marks a piece where the run departs
+from the default. Read-only: no learner or simulation change.

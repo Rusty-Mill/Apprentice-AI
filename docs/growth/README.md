@@ -70,7 +70,7 @@ growth run exists, its wake rows go in the D66 columns, with no new format.
 ## Brain pieces table (card #1988)
 
 `growth.json` gains `pieces` beside each run's `growth` and `stays`: every
-brain piece with `default_on` and `active` (from `apprentice::pieces`, i.e.
+brain piece with `default_on` and `active` (at birth: the starting setting and dials) (from `apprentice::pieces`, i.e.
 the code's defaults and the run's setting). The page shows them in a "Brain
 pieces" table. The snapshots and stays are byte-identical to before (checked
 on seed 101, both runs).

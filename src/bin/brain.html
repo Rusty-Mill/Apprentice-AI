@@ -98,11 +98,12 @@ cv.onpointerup=()=>drag=null;
 cv.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*0.01;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-drag[1])*0.01));drag=[e.clientX,e.clientY];draw()};
 addEventListener('resize',draw);
 $('legend').replaceChildren(...Object.keys(COLOR).map(k=>row(k,k==='off'?'not built':k.replace('_','-'))));
-// Brain pieces: default from the code, active from the run's growth log (the page never types either).
-const PC=CSV.pieces,PCOL={on:'#5bd18a',off:'#56607a',differs:'#f08a4b'};
-$('pnote').textContent='Default today, and whether the run had it on. Orange: the run departs from the default.';
-$('pieces').replaceChildren(...PC.map(p=>{const d=el('div','row'),sw=el('span','sw'),b=el('div'),dep=p.active!==p.default_on;
-  sw.style.background=PCOL[dep?'differs':p.active?'on':'off'];
-  b.append(el('b',0,p.name),el('br'),el('span','dim',`${p.module}; default ${p.default_on?'on':'off'}, run ${p.active?'on':'off'}`));d.append(sw,b);return d}));
+// Brain pieces: the default is recomputed from the code when the page is built; activity (at birth)
+// comes from a growth log, a separate source from the staging lives, and is unknown without one.
+const PC=CSV.pieces.rows,PCOL={on:'#5bd18a',off:'#56607a',differs:'#f08a4b',unknown:'#56607a'};
+$('pnote').textContent=CSV.pieces.source?`Defaults as of this build. Run column: from ${CSV.pieces.source} at birth, a separate source from the lives above; not tied to the selected life. Orange: that run departs from the default.`:'Defaults as of this build. No growth log given, so run activity is unknown.';
+$('pieces').replaceChildren(...PC.map(p=>{const d=el('div','row'),sw=el('span','sw'),b=el('div'),u=typeof p.active!=='boolean';
+  sw.style.background=PCOL[u?'unknown':p.active!==p.default_on?'differs':p.active?'on':'off'];
+  b.append(el('b',0,p.name),el('br'),el('span','dim',`${p.module}; default ${p.default_on?'on':'off'}${CSV.pieces.source?`, run at birth: ${u?'unknown':p.active?'on':'off'}`:''}`));d.append(sw,b);return d}));
 setLife();
 </script>

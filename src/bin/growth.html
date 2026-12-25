@@ -96,7 +96,7 @@ a{color:inherit}
 </section>
 <section class="band" aria-label="Brain pieces">
   <h2>Brain pieces</h2>
-  <p class="muted small">Each piece of the brain, whether it is on by default today (read from the code, not typed), and whether each run had it on. Rows where a run departs from the default are dark.</p>
+  <p class="muted small">Each piece of the brain, whether it is on by default as of this build (read from the code, not typed), and whether each run had it on at birth (from its starting setting and dials; a dial turned later is shown under Dials, not here). Rows where a run departs from the default are dark.</p>
   <table class="stack"><thead><tr><th>Piece</th><th>Module</th><th class="n">Default</th><th class="n" id="pa">A</th><th class="n" id="pb">B</th></tr></thead><tbody id="pieces"></tbody></table>
 </section>
 <section class="band" aria-label="Dials">
@@ -293,10 +293,12 @@ function table() {
 const w1 = w => `${w + 1}.`;
 
 function pieces() {
-  const [a, b] = runs.map(r => r.pieces || []);
-  document.getElementById('pa').textContent = runs[0].name; document.getElementById('pb').textContent = runs[1].name;
-  const on = v => (v ? 'on' : 'off');
-  document.getElementById('pieces').innerHTML = a.map((p, i) => { const q = b[i] || p; return `<tr class="${p.active === p.default_on && q.active === p.default_on ? 'same' : ''}"><td>${esc(p.name)}</td><td>${esc(p.module)}</td><td class="n">${on(p.default_on)}</td><td class="n">${on(p.active)}</td><td class="n">${on(q.active)}</td></tr>`; }).join('');
+  document.getElementById('pa').textContent = runs[0].name + ' at birth'; document.getElementById('pb').textContent = runs[1].name + ' at birth';
+  // Join by piece name; a run without the row, or without a boolean, is unknown, never borrowed or coerced.
+  const find = (r, name) => (r.pieces || []).find(p => p.name === name);
+  const show = p => (p && typeof p.active === 'boolean' ? (p.active ? 'on' : 'off') : 'unknown');
+  const base = (runs[0].pieces || []);
+  document.getElementById('pieces').innerHTML = base.map(p => { const q = find(runs[1], p.name); const same = show(p) === (p.default_on ? 'on' : 'off') && show(q) === show(p); return `<tr class="${same ? 'same' : ''}"><td>${esc(p.name)}</td><td>${esc(p.module)}</td><td class="n">${p.default_on ? 'on' : 'off'}</td><td class="n">${show(p)}</td><td class="n">${show(q)}</td></tr>`; }).join('');
 }
 
 function dials() {
