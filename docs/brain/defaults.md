@@ -31,7 +31,7 @@ Revisit 1/128 (D72), patterns network (D5), neuromod gain `Modulation::TUNED`
 | Clone learner (hold a fact, #633) | **Yes (flip PR, Nano's card #1722 order 2026-12-11)** | Hippocampus occupant: its forecast is the soft prior (w 0.5, floor 0) for never-sighted squares (D181), `Recall::clone_prior`; set `None` for a plain baseline. Judging runs after the flip as measurement, not permission (D151). Walls first-visit loss after a world change is the known miss (+26%, unclear on spent 101–110); fix forward. | #1185 walls-loss fix, #1164 |
 | Look merging (merge 0.5) | No | Code never merged: PR #84 closed unmerged (D154). Judged met on 3301–3500, but the longer life carried it (D152). | #1184 |
 | Staged waking (D85) | Off; not in the design | Plumbing only: byte-identical, no behaviour judged. Every region is on from the start (docs/brain § 1, D208), so nothing waits to flip it. | None. |
-| Caregiver, mentor, language, trust, peers | Per D44 | Mentor and peer work is parked (D4); needs-only caregiver allowed from day one (D44). Not a defaults question until D4 lifts. | #531, M4 (#1138) |
+| Caregiver, mentor, language, trust, peers | Per D44 | Mentor and peer work is parked (D4); needs-only caregiver allowed from day one (D44). Not a defaults question until D4 lifts; D240 lifts it for #1735, #1736, #1738 only. | #531, M4 (#1138) |
 | Walls stage, seasons world | n/a | Worlds, not brain pieces; off so existing worlds stay byte-identical (D30). | #1164, #1708 |
 
 ## Open cards with a beat-the-baseline gate
@@ -59,7 +59,7 @@ net, dreaming) and `Recall::clone_prior`.
 | Stiffness | Not in the grid apprentice (#1165, #1796) |
 | Look merging | Not built (PR #84 closed, D154) |
 | Staged waking | Dropped (D208) |
-| Caregiver, mentor, language, peers | Parked (D4, D44) |
+| Caregiver, mentor, language, peers | Parked (D4, D44); #1735, #1736, #1738 allowed by D240 |
 
 Open lead for the gate: fewer naps means fewer consolidations, so the
 apprentice reaches zero energy more often (sleeps up while naps fall 96%).
