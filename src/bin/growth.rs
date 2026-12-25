@@ -15,6 +15,7 @@ use apprentice::dials::{Change, Dials};
 use apprentice::growth::{Growth, Plan, grow};
 use apprentice::life::{Setting, Stay};
 use apprentice::memory::Recall;
+use apprentice::pieces::{self, Row};
 
 const USAGE: &str = "\
 usage: growth [--seed N] [--compare mushroom-off | --dials FILE [--dials FILE]]
@@ -50,6 +51,8 @@ struct Run {
     growth: Growth,
     /// Meals and sleeps per world.
     stays: Vec<(u32, u32)>,
+    /// Each brain piece: its default, and whether this run had it on.
+    pieces: Vec<Row>,
 }
 
 #[derive(Serialize)]
@@ -108,12 +111,14 @@ fn plans(pick: &Pick) -> Result<[(String, Plan); 2], Error> {
 }
 
 fn run((name, plan): (String, Plan), seed: u64) -> Result<Run, Error> {
+    let pieces = pieces::rows(&plan.base, &plan.dials);
     let (growth, stays) = grow(&plan, seed).map_err(|e| format!("{name}: {e}"))?;
     let stays = stays.iter().map(|s: &Stay| (s.meals, s.sleeps)).collect();
     Ok(Run {
         name,
         growth,
         stays,
+        pieces,
     })
 }
 

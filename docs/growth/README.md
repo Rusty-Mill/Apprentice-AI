@@ -66,3 +66,15 @@ Concept emergence waits for the concept layer (#1187); the connection map
 and the learning-progress heatmap are later steps. Dials and their changes
 are shown since card #445 ([docs/dials](../dials/README.md)). The 3D brain page (#1601) stays separate; once a staged
 growth run exists, its wake rows go in the D66 columns, with no new format.
+
+## Brain pieces table (card #1988)
+
+`growth.json` gains `pieces` beside each run's `growth` and `stays`: every
+instrumented brain piece (the subset a setting or dials can switch; not
+curiosity, staging or the caregiver) with `default_on` and `active` (at birth: the starting setting and dials) (from `apprentice::pieces`, i.e.
+the code's defaults and the run's setting). The page shows them in a "Brain
+pieces" table. The snapshots and stays are byte-identical to before (checked
+on seed 101, both runs).
+`default_on` is the default recorded when the log was made, so the growth page
+labels it "Default when logged"; only the brain page recomputes today's
+defaults when it is built.
