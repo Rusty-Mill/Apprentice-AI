@@ -75,3 +75,6 @@ curiosity, staging or the caregiver) with `default_on` and `active` (at birth: t
 the code's defaults and the run's setting). The page shows them in a "Brain
 pieces" table. The snapshots and stays are byte-identical to before (checked
 on seed 101, both runs).
+`default_on` is the default recorded when the log was made, so the growth page
+labels it "Default when logged"; only the brain page recomputes today's
+defaults when it is built.
