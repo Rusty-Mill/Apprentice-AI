@@ -297,8 +297,14 @@ function pieces() {
   // Join by piece name; a run without the row, or without a boolean, is unknown, never borrowed or coerced.
   const find = (r, name) => (r.pieces || []).find(p => p.name === name);
   const show = p => (p && typeof p.active === 'boolean' ? (p.active ? 'on' : 'off') : 'unknown');
-  const base = (runs[0].pieces || []);
-  document.getElementById('pieces').innerHTML = base.map(p => { const q = find(runs[1], p.name); const same = show(p) === (p.default_on ? 'on' : 'off') && show(q) === show(p); return `<tr class="${same ? 'same' : ''}"><td>${esc(p.name)}</td><td>${esc(p.module)}</td><td class="n">${p.default_on ? 'on' : 'off'}</td><td class="n">${show(p)}</td><td class="n">${show(q)}</td></tr>`; }).join('');
+  const seen = new Set(), names = [];
+  for (const r of runs) for (const p of (r.pieces || [])) if (!seen.has(p.name)) { seen.add(p.name); names.push(p.name); }
+  const body = document.getElementById('pieces');
+  if (!names.length) { body.innerHTML = '<tr><td colspan="5" class="muted">Neither run records brain pieces (a log from an older growth). Run: cargo run --release --bin growth</td></tr>'; return; }
+  const def = p => (p && typeof p.default_on === 'boolean' ? (p.default_on ? 'on' : 'off') : 'unknown');
+  body.innerHTML = names.map(n => { const p = find(runs[0], n), q = find(runs[1], n), d = def(p || q);
+    const same = show(p) === d && show(q) === d;
+    return `<tr class="${same ? 'same' : ''}"><td>${esc(n)}</td><td>${esc((p || q).module)}</td><td class="n">${d}</td><td class="n">${show(p)}</td><td class="n">${show(q)}</td></tr>`; }).join('');
 }
 
 function dials() {
