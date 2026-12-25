@@ -59,6 +59,8 @@ net, dreaming) and `Recall::clone_prior`.
 | Stiffness | Not in the grid apprentice (#1165, #1796) |
 | Look merging | Not built (PR #84 closed, D154) |
 | Staged waking | Dropped (D208) |
+| Landmarks (`Recall::landmarks`) | **Held off by Nano's call (D188)**: all D168 marks met, but it trades strangers right 537 to 528/600 for changed-home 180 to 189/200. A later flip is a new ask, own PR |
+| Warmth learner (docs/fire) | Off, **not judged** (built on spent seeds only, walls-first gate waived for the build, D204); no measured safety yet. Not on a route |
 | Caregiver, mentor, language, peers | Parked (D4, D44) |
 
 Open lead for the gate: fewer naps means fewer consolidations, so the
@@ -87,7 +89,8 @@ tables above where they differ.
 | Caregiver, mentor, language, peers | Parked (D4, D44) |
 
 The felt mushroom is already on (D94/D95); the "stays off until #1702" line
-in card #1987's scope predates that and is stale. No piece is left that
-breaks nothing and is still off, so this audit flips nothing. Cards #1189
+in card #1987's scope predates that and is stale. Apart from the explicit holds above (gate breaks sleeps; landmarks held
+by Nano, D188; warmth unjudged), no piece that breaks nothing is still
+off, so this audit flips nothing. Cards #1189
 and #1165 are done; their "default change needs Nano's OK" and "fresh
 block" wording is superseded by D151/#1722 (measurement, not permission).
