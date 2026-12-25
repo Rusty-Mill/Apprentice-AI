@@ -39,6 +39,7 @@ pub mod patroller;
 pub mod patterns;
 pub mod peer;
 pub mod physics;
+pub mod pieces;
 pub mod plug;
 pub mod relearn;
 pub mod report;

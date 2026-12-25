@@ -89,3 +89,15 @@ and never as the region's own status.
 - The page is about 4 MB with the 200-seed CSVs embedded (most of that is
   `readings.csv` and `flats.csv`); a later change could keep only the lives
   shown.
+
+## Brain pieces (card #1988)
+
+The sidebar lists each brain piece with its default and whether a run had it
+on. Both come from code, never typed: `apprentice::pieces` asks the same
+question of `Setting::from(Recall::default())` (the default) and of the run's
+setting and dials (active). `brain --growth FILE` reads the first run's
+`pieces` from a `growth.json` (docs/growth); without it the list shows the
+defaults and reads every piece as active. The staging CSVs carry no setting,
+so the pieces come from the growth log, not from the staged lives. Orange
+marks a piece where the run departs from the default. Read-only: no learner
+or simulation change.

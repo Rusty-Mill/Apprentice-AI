@@ -94,6 +94,11 @@ a{color:inherit}
   <div class="legend" id="clegend" style="margin-bottom:12px"></div>
   <div class="charts" id="charts"></div>
 </section>
+<section class="band" aria-label="Brain pieces">
+  <h2>Brain pieces</h2>
+  <p class="muted small">Each piece of the brain, whether it is on by default today (read from the code, not typed), and whether each run had it on. Rows where a run departs from the default are dark.</p>
+  <table class="stack"><thead><tr><th>Piece</th><th>Module</th><th class="n">Default</th><th class="n" id="pa">A</th><th class="n" id="pb">B</th></tr></thead><tbody id="pieces"></tbody></table>
+</section>
 <section class="band" aria-label="Dials">
   <h2>Dials</h2>
   <p class="muted small">What each run was born with, and every dial turned during its life. Stakes and drives change at once; world difficulty takes effect when the next world is built. Rows where the runs differ are dark.</p>
@@ -145,7 +150,7 @@ function start(data) {
   for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => { view = b.dataset.view; for (const o of document.querySelectorAll('[data-view]')) o.setAttribute('aria-pressed', o === b); maps(); legendMaps(); });
   document.getElementById('maps').innerHTML = runs.map((r, i) => `<div class="panel"><h2><span class="key" style="background:var(${RUNC[i]})"></span>${esc(r.name)}</h2><div class="mapbox"><svg id="map${i}" role="img" aria-label="Believed map, ${esc(r.name)}"></svg></div><div class="read" id="read${i}"></div></div>`).join('');
   document.getElementById('clegend').innerHTML = runs.map((r, i) => `<span><span class="key" style="background:var(${RUNC[i]})"></span>${esc(r.name)}</span>`).join('');
-  legendMaps(); charts(); table(); dials(); track(); set(0);
+  legendMaps(); charts(); table(); pieces(); dials(); track(); set(0);
   const ro = new ResizeObserver(() => { track(); for (const c of CH) c.draw(); }); ro.observe(document.body);
 }
 
@@ -286,6 +291,13 @@ function table() {
   }
 }
 const w1 = w => `${w + 1}.`;
+
+function pieces() {
+  const [a, b] = runs.map(r => r.pieces || []);
+  document.getElementById('pa').textContent = runs[0].name; document.getElementById('pb').textContent = runs[1].name;
+  const on = v => (v ? 'on' : 'off');
+  document.getElementById('pieces').innerHTML = a.map((p, i) => { const q = b[i] || p; return `<tr class="${p.active === p.default_on && q.active === p.default_on ? 'same' : ''}"><td>${esc(p.name)}</td><td>${esc(p.module)}</td><td class="n">${on(p.default_on)}</td><td class="n">${on(p.active)}</td><td class="n">${on(q.active)}</td></tr>`; }).join('');
+}
 
 function dials() {
   document.getElementById('da').textContent = runs[0].name; document.getElementById('db').textContent = runs[1].name;
