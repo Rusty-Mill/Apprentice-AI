@@ -1,5 +1,11 @@
 //! Brain pieces: which are on by default and which a run has on (card #1988).
 //!
+//! Only the *instrumented subset*: pieces a [`Setting`] or [`Dials`] can
+//! switch. Pieces built outside them (curiosity, `Apprentice::curious`; staging;
+//! caregiver and the rest of docs/brain/defaults.md) are not listed, since a
+//! run's activity for them cannot be read from its setting; the written audit
+//! covers them.
+//!
 //! Read-only. Each piece is a question asked of a [`Setting`] (and the
 //! [`Dials`] a life is born with); the defaults are the same questions asked
 //! of `Setting::from(Recall::default())`, so nothing here is typed by hand

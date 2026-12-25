@@ -92,7 +92,9 @@ and never as the region's own status.
 
 ## Brain pieces (card #1988)
 
-The sidebar lists each brain piece with its default and whether a run had it
+The sidebar lists the instrumented brain pieces (those a run's setting or
+dials can switch; curiosity, staging, the caregiver and others are not
+included, see docs/brain/defaults.md) with its default and whether a run had it
 on at birth. Both come from code, never typed: `apprentice::pieces` asks the
 same question of `Setting::from(Recall::default())` (the default, recomputed
 each time the page is built, never read from a log) and of the run's setting
