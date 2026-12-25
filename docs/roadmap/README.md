@@ -1,7 +1,7 @@
 # Roadmap re-plan around the brain rulings (card #1989)
 
 Docs and board only. No default flipped, nothing built, no pinned mark recast.
-Decisions: D238, D239; open: Q90, Q91 (`docs/handoff/`). Root card: #1104.
+Decisions: D238, D239, D240; open: Q90 (`docs/handoff/`). Root card: #1104.
 Dates below are **planning guesses**, not commitments; board date changes are
 Nano's to approve.
 
@@ -12,7 +12,7 @@ so the language model is only a translator in and out: swap that translator
 for a different one and it still knows what you taught it. Before that we
 finish the research mind that learns, adapts when the world changes and does
 not forget. A thin talk-and-remember version comes early, beside that work,
-if you OK it (Q91).
+(OK'd, D240).
 
 ## What changed since 2026-11-09
 - **D151 / #1722**: the brain is the architecture. The quick learner is a
@@ -34,8 +34,8 @@ if you OK it (Q91).
 3. **Transfer** (M5): knowledge carries into new worlds.
 4. **Conversation** (M6): tasks and talk with a person.
 
-New **MC thin companion** milestone, pulled forward from M4/M6 and pending Nano's OK
-to lift D4 narrowly (Q91): #1187, #1191, #1193, then #1735 (Person harness plus
+New **MC thin companion** milestone, pulled forward from M4/M6 and D4 lifted narrowly
+by Nano (Q91, D240): #1187, #1191, #1193, then #1735 (Person harness plus
 a stateless LLM translator), #1736 (E1 naming), #1738 (E3 food word out of
 view, the "remember" test). #1737, #1739, #1740 stay in M6.
 Swap test (D239) is an additive mark pinned in the E1/E3 cards before any run:
@@ -60,9 +60,9 @@ Sitting down on another day uses resume by replay (D146, docs/conversation § Sa
 | #1134 M1 | prompt order ends at done cards | "#633/#1184 done. Walls not learned (D225); fix #1983. Close when #1983 is judged and #707/#1796 are done or re-homed to M2. Q11 (D35) still applies." |
 | #531 M2 | "#1187 last, on whatever representation wins" (candidate on trial); "#444 after #631"; "#1189 can start now" (done) | "The net and its pieces are the architecture (D151). Children are fix-and-measure on long-run measures. #1185 is judged on lasting learning, not against the hand-coded apprentice. #444 stays off with a fix card. #1187 sits on the hidden layer (D217). Close only when every piece is on, breaks nothing (D15) and shows lasting learning, adapting and not forgetting; a fix card tracks a miss but does not close the milestone." |
 | #1136 M3 | none | add: first slice is #1988, which pieces are on and what each is doing |
-| #1138 M4 | "parked until #531 Done" | "Parked per D4/D150 except the thin-slice cards pending Q91. Needs-only caregiver allowed (D44). After MC: #518 and #1194." |
+| #1138 M4 | "parked until #531 Done" | "Parked per D4/D150 except the thin-slice cards, lifted by D240. Needs-only caregiver allowed (D44). After MC: #518 and #1194." |
 | #1139 M5 | "#1223 gates #443" (done; #443 built off); "knowledge is mostly one world's map" (net prior now on, D206) | "Headline measure: adaptation after a world change. Seasons and moving food (#1708) read with the #1219 harness." |
-| #1140 M6 | "no build until Nano approves a spec" (D145 approved); "expert splits cards" (D148 did it) | "Spec approved (D145), cards #1735-#1740. #1735, #1736, #1738 move to MC if Q91 is yes. Rest held behind M4/M5." |
+| #1140 M6 | "no build until Nano approves a spec" (D145 approved); "expert splits cards" (D148 did it) | "Spec approved (D145), cards #1735-#1740. #1735, #1736, #1738 moved to MC (D240). Rest held behind M4/M5." |
 
 Beat-the-baseline gates (defaults.md list): **#1185** (judge against the
 hand-coded apprentice) and **#444** (beat revisit 1/128) become reference
@@ -75,7 +75,4 @@ rung-3 headline in M5. It also supplies the "adapts to a changed world" read
 for each rung-1 brain piece (D151 (3)). Rung-4 transfer (#1740) stays after M5.
 
 ## Needs Nano
-- **Q91**: lift D4 narrowly for #1735, #1736, #1738 (with #1191/#1193 first)?
-  (a) yes, those only (recommended); (b) no, keep waiting, slice after M4;
-  (c) yes, start with #1735 only.
-- Approve the new milestone dates and the new MC milestone on the board.
+- Nothing pending. Q91 answered yes (D240); milestone dates and the new MC milestone approved (D240). Board edits still to be made by the card owner.
