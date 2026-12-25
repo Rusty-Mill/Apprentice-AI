@@ -83,7 +83,7 @@ tables above where they differ.
 | Completion-net prior | On (D206); re-judged on 6301-6500, marks met (PR #129) |
 | Dreaming | On (D216) |
 | Active-memory gate | **Off, breaks sleeps** (bush +140%, barren +41% on 101-110). Fix card #1902 |
-| Curiosity | **Off, breaks sleeps** (F +30.6%, W +29.4%, 5901-6100, D230). No fix card yet: hunger gate or smaller weight needs a card and a new seed block (Nano's OK) |
+| Curiosity | **Off, breaks sleeps** (F +30.6%, W +29.4%, 5901-6100, D230). Fix card #1998 (hunger gate or smaller weight; a new seed block needs Nano's OK) |
 | Stiffness | Not in the grid apprentice. Clone learner forgets nothing (#1165, PR #124, 3701-3900), so nothing to switch on there; pattern-net stiffness (#1796/#513, PR #127) tuned, marks not met |
 | Look merging | Not built (PR #84 closed, D154) |
 | Staged waking | Dropped (D208) |
