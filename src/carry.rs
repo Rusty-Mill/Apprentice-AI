@@ -133,7 +133,7 @@ pub enum Arm {
     Values,
     /// The mushroom region.
     Mushroom,
-    /// All of P, M, V and U: the control.
+    /// All learned stores (P, M, V, U, completion and hippo): the control.
     Full,
     /// A newborn, never raised.
     Newborn,
@@ -181,6 +181,10 @@ pub fn wipe(mind: &mut Learner, arm: Arm) {
     }
     if arm.wipes(Arm::Mushroom) {
         mind.forget_mushroom();
+    }
+    if arm == Arm::Full {
+        mind.model_mut().forget_completion();
+        mind.forget_hippo();
     }
 }
 
@@ -451,17 +455,42 @@ mod tests {
 
     #[test]
     fn full_wipe_equals_each_wipe_in_turn() {
+        use crate::body::{Observation, VIEW};
+        use crate::world::Cell;
+
         let plan = Plan::new(life::bushes(), 1, 300, life::bushes(), 2_000, 6_000).unwrap();
         let setting = Setting::from(Recall::default());
-        let lived = |wipes: &[Arm]| {
+        let probe = |mind: &Learner| {
+            let mut m = mind.model().clone();
+            let mut v = [Cell::Wall; VIEW * VIEW];
+            v[Observation::CENTER] = Cell::Food;
+            m.observe(&Observation {
+                view: v,
+                energy: 80,
+                offset: Pos { x: 50, y: 50 },
+                warmth: 0,
+            });
+            m.predict(Pos { x: 52, y: 50 })
+        };
+        let newborn_probe = probe(&setting.mind(101));
+        let full = {
             let (mut mind, _) = raise(&plan, setting, 101).unwrap();
-            for &arm in wipes {
-                wipe(&mut mind, arm);
-            }
+            assert_ne!(probe(&mind), newborn_probe);
+            wipe(&mut mind, Arm::Full);
+            assert_eq!(mind.hippo().map(|h| h.size()), Some(0));
+            assert_eq!(probe(&mind), newborn_probe);
             unseen(&plan, &mut mind, 101).unwrap()
         };
-        let parts = [Arm::Patterns, Arm::Maps, Arm::Values, Arm::Mushroom];
-        assert_eq!(lived(&[Arm::Full]), lived(&parts));
+        let parts = {
+            let (mut mind, _) = raise(&plan, setting, 101).unwrap();
+            for arm in [Arm::Patterns, Arm::Maps, Arm::Values, Arm::Mushroom] {
+                wipe(&mut mind, arm);
+            }
+            mind.model_mut().forget_completion();
+            mind.forget_hippo();
+            unseen(&plan, &mut mind, 101).unwrap()
+        };
+        assert_eq!(full, parts);
     }
 
     #[test]

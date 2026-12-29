@@ -72,6 +72,8 @@ pub type Hint = ([Belief; CELLS], f64);
 /// The clone learner, watching.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hippo {
+    settings: Settings,
+    seed: u64,
     clones: Clones,
     /// Motor fired last, and the view it forecast for now.
     forecast: Option<Forecast>,
@@ -128,12 +130,19 @@ impl Hippo {
     /// With other settings (a disclosed tuning row, never a default).
     pub fn with(settings: Settings, seed: u64) -> Self {
         Self {
+            settings,
+            seed,
             clones: Clones::new(settings, seed ^ 0x1155),
             forecast: None,
             last_motor: None,
             jumped: false,
             tally: Tally::default(),
         }
+    }
+
+    /// Wipes what the clone learner learned, as at birth.
+    pub fn clear(&mut self) {
+        *self = Self::with(self.settings, self.seed);
     }
 
     /// Errors so far.

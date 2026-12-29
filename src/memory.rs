@@ -670,23 +670,39 @@ impl Memory {
         }
     }
 
-    /// Wipes the patterns, as at birth.
+    /// Wipes the patterns, their rehearsal samples and any unconsolidated
+    /// pattern transitions or confirmations, as at birth.
     pub fn forget_patterns(&mut self) {
         self.patterns = fresh_patterns(self.recall);
+        self.kept.clear();
+        self.offered = 0;
+        for entry in &mut self.diary {
+            entry.2 = None;
+        }
+        self.tally.clear();
     }
 
     /// Wipes the catalog of maps and everything gathered since the last
-    /// sleep, as at birth; keeps the patterns and the clock.
+    /// sleep, as at birth; keeps the patterns, their rehearsal samples, the
+    /// completion net and the clock.
     pub fn forget_maps(&mut self, rates: Rates) {
         let old = std::mem::replace(self, Self::new(rates, self.recall));
         self.patterns = old.patterns;
+        self.kept = old.kept;
+        self.offered = old.offered;
         self.completer = old.completer;
         self.t = old.t;
-        self.owed = old.owed;
+        self.owed = (0.0, old.t);
         self.traffic = old.traffic;
         self.dreamer = old.dreamer;
         self.awake = old.awake;
         self.dreams = old.dreams;
+    }
+
+    /// Wipes what the completion net learned, as at birth.
+    pub fn forget_completion(&mut self) {
+        self.completer = self.recall.completion.map(Completer::new);
+        self.awake = 0;
     }
 
     /// What it did with its sightings so far.
@@ -1567,6 +1583,89 @@ mod tests {
             m.expects(Last::Saw(Cell::Empty), 3),
             Memory::new(Rates::default(), recall).expects(Last::Saw(Cell::Empty), 3)
         );
+    }
+
+    #[test]
+    fn forgetting_maps_keeps_rehearsal_while_forgetting_patterns_and_completion_reset_theirs() {
+        let recall = Recall {
+            pattern_min: 1,
+            ..Recall::default()
+        };
+        let fresh = Memory::new(Rates::default(), recall);
+        let mut m = Memory::new(Rates::default(), recall);
+        for x in 0..12 {
+            let p = Pos { x, y: 0 };
+            let mut v = [Cell::Empty; VIEW * VIEW];
+            v[Observation::CENTER] = Cell::Food;
+            m.observe(&at(p, v));
+            v[Observation::CENTER] = Cell::Empty;
+            m.observe(&at(p, v));
+        }
+        assert!(m.awake > 0 && m.completer != fresh.completer);
+        m.forget_completion();
+        assert_eq!((m.awake, &m.completer), (0, &fresh.completer));
+
+        m.sleep();
+        assert!(!m.kept.is_empty() && m.offered > 0);
+        let (kept, offered) = (m.kept.clone(), m.offered);
+        m.forget_maps(Rates::default());
+        assert_eq!((&m.kept, m.offered), (&kept, offered));
+
+        m.forget_patterns();
+        assert!(m.kept.is_empty() && m.offered == 0);
+        m.sleep();
+        assert_eq!(
+            m.expects(Last::Saw(Cell::Food), 1),
+            fresh.expects(Last::Saw(Cell::Food), 1)
+        );
+    }
+
+    #[test]
+    fn forgetting_patterns_mid_day_drops_unconsolidated_samples_but_keeps_diary_for_map() {
+        let recall = Recall {
+            pattern_min: 1,
+            gate: Some(Gate {
+                threshold: 0.5,
+                ..Gate::default()
+            }),
+            ..Recall::default()
+        };
+        let fresh = Memory::new(Rates::default(), recall);
+        let mut m = Memory::new(Rates::default(), recall);
+        let mut v = [Cell::Empty; VIEW * VIEW];
+        v[Observation::CENTER] = Cell::Food;
+        for _ in 0..8 {
+            m.observe(&at(ORIGIN, v));
+        }
+        m.sleep();
+        // ORIGIN and its neighbours are now well known in the map; seeing
+        // them unchanged skips the diary (filling `tally`), flipping
+        // ORIGIN to Empty enters `diary` with `e.2.is_some()`, and a newly
+        // sighted square enters `diary` to consolidate into the map.
+        m.observe(&at(ORIGIN, v));
+        v[Observation::CENTER] = Cell::Empty;
+        for _ in 0..4 {
+            m.observe(&at(ORIGIN, v));
+        }
+        let other = Pos { x: 5, y: 0 };
+        v[Observation::CENTER] = Cell::Wall;
+        for _ in 0..3 {
+            m.observe(&at(other, v));
+        }
+        assert!(!m.tally.is_empty());
+        assert!(m.diary.iter().any(|e| e.2.is_some()));
+
+        m.forget_patterns();
+        assert!(m.tally.is_empty() && m.kept.is_empty());
+        assert!(m.diary.iter().all(|e| e.2.is_none()));
+
+        m.sleep();
+        assert!(m.kept.is_empty(), "pre-wipe diary must not re-enter kept");
+        assert_eq!(
+            m.expects(Last::Saw(Cell::Food), 1),
+            fresh.expects(Last::Saw(Cell::Food), 1)
+        );
+        assert_eq!(m.believes(other), Some(Cell::Wall));
     }
 
     #[test]
