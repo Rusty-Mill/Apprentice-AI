@@ -571,7 +571,7 @@ fn tick_label(v: f64) -> String {
 
 /// Smallest of 1, 2, 2.5, 5 × 10ⁿ at or above `v`.
 fn nice_ceiling(v: f64) -> f64 {
-    let base = 10f64.powf(v.log10().floor());
+    let base = crate::math::powf(10.0, crate::math::log10(v).floor());
     [1.0, 2.0, 2.5, 5.0, 10.0]
         .into_iter()
         .map(|m| m * base)

@@ -32,7 +32,7 @@ fn present(proto: &[f64; FEATURES], rng: &mut Rng) -> Vec<f64> {
 
 fn gaussian(rng: &mut Rng) -> f64 {
     let (a, b) = (1.0 - rng.unit(), rng.unit());
-    (-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()
+    (-2.0 * crate::math::ln(a)).sqrt() * crate::math::cos(std::f64::consts::TAU * b)
 }
 
 /// The mushroom's shape.

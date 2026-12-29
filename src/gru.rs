@@ -123,7 +123,10 @@ impl Gru {
         let z: Vec<f64> = gate(WZ, UZ, BZ, h).into_iter().map(sigmoid).collect();
         let r: Vec<f64> = gate(WR, UR, BR, h).into_iter().map(sigmoid).collect();
         let rh: Vec<f64> = r.iter().zip(h).map(|(a, b)| a * b).collect();
-        let n: Vec<f64> = gate(WN, UN, BN, &rh).into_iter().map(f64::tanh).collect();
+        let n: Vec<f64> = gate(WN, UN, BN, &rh)
+            .into_iter()
+            .map(crate::math::tanh)
+            .collect();
         let mut t = Trace {
             x: x.to_vec(),
             h: h.to_vec(),
@@ -246,7 +249,10 @@ impl Adam {
         const B1: f64 = 0.9;
         const B2: f64 = 0.999;
         self.t += 1;
-        let (c1, c2) = (1.0 - B1.powi(self.t), 1.0 - B2.powi(self.t));
+        let (c1, c2) = (
+            1.0 - crate::math::powi(B1, self.t),
+            1.0 - crate::math::powi(B2, self.t),
+        );
         for b in 0..BLOCKS {
             for i in 0..params[b].len() {
                 let g = grad[b][i];
@@ -269,7 +275,7 @@ fn clip(grad: &mut [Vec<f64>], max: f64) {
 }
 
 fn sigmoid(a: f64) -> f64 {
-    1.0 / (1.0 + (-a).exp())
+    1.0 / (1.0 + crate::math::exp(-a))
 }
 
 /// `W·v`, with `W` row-major and as many columns as `v` has entries.

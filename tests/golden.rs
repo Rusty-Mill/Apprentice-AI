@@ -21,6 +21,13 @@
 //! Re-pinned for dreaming on by default (D216, Nano 2026-12-17): the same
 //! six; with `dream: None` in `Recall::default()` the hashes before it come
 //! back (checked).
+//!
+//! Re-pinned for cross-OS deterministic float math (`src/math.rs`, pure-Rust
+//! `libm` + IEEE-754 `powi`, D241): the four float-sensitive hashes
+//! (`whole_life_with_home_test`, `adaptation_walls_move`,
+//! `adaptation_food_moves`, `relearn_a_b_a`), now bit-identical across Linux
+//! and Windows; `lessons_course`, `mentor_speaks_and_is_heard` and
+//! `experiment_episodes` are unchanged.
 
 use apprentice::adaptation::{self, Change};
 use apprentice::agent::Agent;
@@ -67,7 +74,7 @@ fn whole_life_with_home_test() {
     check(
         "life",
         life::life(Recall::default(), SEED),
-        0x5707_5238_e733_00e8,
+        0x0da0_e832_66ea_588f,
     );
 }
 
@@ -80,12 +87,12 @@ fn adaptation(change: Change, want: u64) {
 
 #[test]
 fn adaptation_walls_move() {
-    adaptation(Change::Walls, 0x9a21_6c83_f716_f4bd);
+    adaptation(Change::Walls, 0x95d1_a0bb_b371_1a07);
 }
 
 #[test]
 fn adaptation_food_moves() {
-    adaptation(Change::Food, 0x4283_8e8f_c61d_e177);
+    adaptation(Change::Food, 0x99bc_dc02_a583_9b3c);
 }
 
 #[test]
@@ -98,7 +105,7 @@ fn relearn_a_b_a() {
     check(
         "relearn",
         relearn::run(&setup, &mut learner()),
-        0x6a14_d2a4_9576_8887,
+        0x9bb6_dfe5_f239_3602,
     );
 }
 

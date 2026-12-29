@@ -351,12 +351,13 @@ fn activity(layer: usize, x: &[f64]) -> Vec<f64> {
     if layer == 0 {
         return x.to_vec();
     }
-    x.iter().map(|v| v.tanh()).collect()
+    x.iter().map(|&v| crate::math::tanh(v)).collect()
 }
 
 /// Slope of `tanh` at `v`.
 fn slope(v: f64) -> f64 {
-    1.0 - v.tanh().powi(2)
+    let t = crate::math::tanh(v);
+    1.0 - t * t
 }
 
 fn dot(a: &[f64], b: &[f64]) -> f64 {

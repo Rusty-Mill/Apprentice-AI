@@ -1306,7 +1306,7 @@ impl WorldModel for Memory {
         let surprise = error(&predicted, sensed);
         let target = one_hot(sensed);
         if self.neighbour(at).is_none() {
-            let cost = -predicted[kind(sensed)].max(1e-6).ln();
+            let cost = -crate::math::ln(predicted[kind(sensed)].max(1e-6));
             self.traffic.firsts += 1;
             self.traffic.first_loss_milli += (1000.0 * cost).round() as u64;
             let around = self.surroundings(at);

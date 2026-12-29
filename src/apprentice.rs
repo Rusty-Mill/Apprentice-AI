@@ -672,7 +672,8 @@ impl<M: WorldModel> Apprentice<M> {
             if !done.insert(n.at) {
                 continue;
             }
-            let value = d.discount.powi(n.steps as i32) * self.utility(n.at, hunger) - n.cost;
+            let value =
+                crate::math::powi(d.discount, n.steps as i32) * self.utility(n.at, hunger) - n.cost;
             let slot = &mut best[n.first];
             if slot.is_none_or(|(v, _)| value > v) {
                 *slot = Some((value, n.at));

@@ -114,19 +114,23 @@ fn execute(seeds: &[u64]) -> Result<(), String> {
     let err = |e: apprentice::judge::JudgeError| e.to_string();
     let drop = Interval::mean(&col(|k| k.before - k.after_walking)).map_err(err)?;
     let control = Interval::mean(&col(|k| k.before - k.after_turning)).map_err(err)?;
-    let log_ratio =
-        Interval::mean(&col(|k| (k.moved_walking / k.moved_turning).ln())).map_err(err)?;
-    let log_share =
-        Interval::mean(&col(|k| (k.moved_walking / k.moved_learning).ln())).map_err(err)?;
+    let log_ratio = Interval::mean(&col(|k| {
+        apprentice::math::ln(k.moved_walking / k.moved_turning)
+    }))
+    .map_err(err)?;
+    let log_share = Interval::mean(&col(|k| {
+        apprentice::math::ln(k.moved_walking / k.moved_learning)
+    }))
+    .map_err(err)?;
     let d = drop.at_most(DROP);
-    let t = log_ratio.at_least(TOUCH.ln());
+    let t = log_ratio.at_least(apprentice::math::ln(TOUCH));
     let show = |i: &Interval| format!("{:+.3} [{:+.3}, {:+.3}]", i.mid, i.lo, i.hi);
     let times = |i: &Interval| {
         format!(
             "x{:.2} [x{:.2}, x{:.2}]",
-            i.mid.exp(),
-            i.lo.exp(),
-            i.hi.exp()
+            apprentice::math::exp(i.mid),
+            apprentice::math::exp(i.lo),
+            apprentice::math::exp(i.hi)
         )
     };
     println!(
@@ -301,7 +305,8 @@ fn report(seeds: &[u64], kept: &[CloneKept]) -> Result<(), String> {
         };
     let touched = |name: &str, mark: usize| {
         let still = kept.iter().filter(|k| k.moved[mark][1] <= 0.0).count();
-        let ratios = col(&|k: &CloneKept| (k.moved[mark][0] / k.moved[mark][1]).ln());
+        let ratios =
+            col(&|k: &CloneKept| apprentice::math::ln(k.moved[mark][0] / k.moved[mark][1]));
         let life = mean(&col(&|k: &CloneKept| k.moved[mark][0]));
         let control = mean(&col(&|k: &CloneKept| k.moved[mark][1]));
         if still > 0 {
@@ -309,12 +314,12 @@ fn report(seeds: &[u64], kept: &[CloneKept]) -> Result<(), String> {
             return Ok::<Verdict, String>(Verdict::Unclear);
         }
         let i = Interval::mean(&ratios).map_err(err)?;
-        let v = i.at_least(TOUCH.ln());
+        let v = i.at_least(apprentice::math::ln(TOUCH));
         println!(
             "{name:<34} life {life:.3} control {control:.3}  x{:.2} [x{:.2}, x{:.2}]  touched (>= x{TOUCH}): {v}",
-            i.mid.exp(),
-            i.lo.exp(),
-            i.hi.exp()
+            apprentice::math::exp(i.mid),
+            apprentice::math::exp(i.lo),
+            apprentice::math::exp(i.hi)
         );
         Ok(v)
     };

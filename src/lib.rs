@@ -27,6 +27,7 @@ pub mod home;
 pub mod judge;
 pub mod lessons;
 pub mod life;
+pub mod math;
 pub mod memory;
 pub mod mentor;
 pub mod metrics;
