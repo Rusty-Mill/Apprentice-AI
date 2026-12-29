@@ -267,3 +267,67 @@ removes the newborn's pessimism there. Every experienced arm stays
 pessimistic, though less so (E −0.035 → −0.023). Only a full wipe matches
 the newborn, as for sleeps. In this run the experienced apprentice's sleep
 gap to a newborn is +1.6 [−1.5, +4.7] (default +3.4 [+2.3, +4.4]).
+
+## Post-D245 diagnostic on spent baseline (1–200)
+
+Diagnostic rerun on spent baseline seeds 1–200 (`--seeds 200 --from 1`, `D14`)
+on `main` after cross-OS `libm` float determinism (`D241`, #136), unified
+`Setting::mind` learner construction (`D244`, #137), and the store-wipe fixes
+(`D245`, #138: `Memory::forget_patterns` clears `kept`/`offered` and
+unconsolidated pattern samples, `Memory::forget_maps` preserves
+`kept`/`offered`, `Apprentice::forget_own_values` clears
+`pending`/`goal`/`heat`, and `Arm::Full` additionally calls
+`forget_completion()` and `forget_hippo()`).
+
+The earlier 101–140 runs above predated `Drives.revisit` (`D21`/`D72`), the
+felt mushroom (`D94`), and today's default memory regions (`Hippo` D195,
+`Completer` D206, `Dream` D216, `Warmth` D222); their committed `results.txt`,
+`decline.csv`, and `calibration.csv` stay untouched as the historical record.
+
+Sleeps and meals per 1,000 steps in world 5 (200 seeds, 1–200):
+
+| Arm | Sleeps/1k [90%] | Raw diff vs N [90%] | Sleep gap closed | Meals/1k [90%] | Raw diff vs N [90%] | Meal gap closed | Hopes |
+|---|---|---|---|---|---|---|---|
+| N newborn | 7.30 [7.01, 7.59] | — | — | 54.10 [53.52, 54.68] | — | — | 34.92 |
+| E experienced | 3.91 [3.65, 4.17] | −3.39 [−3.66, −3.12] | — | 69.52 [68.88, 70.16] | +15.42 [+14.84, +16.00] | — | 22.11 |
+| P patterns | 4.15 [3.91, 4.39] | −3.15 [−3.41, −2.88] | 7% | 68.91 [68.32, 69.50] | +14.81 [+14.27, +15.35] | 4% | 53.81 |
+| M maps | 3.75 [3.53, 3.97] | −3.55 [−3.84, −3.27] | −5% | 69.60 [69.05, 70.15] | +15.50 [+14.93, +16.07] | −1% | 23.58 |
+| V values | 7.04 [6.80, 7.29] | −0.26 [−0.51, −0.00] | **92%** | 54.35 [53.82, 54.87] | +0.25 [−0.25, +0.75] | **98%** | 8.58 |
+| **PV patterns + values** | 7.46 [7.28, 7.65] | +0.17 [−0.11, +0.44] | **105%** | 53.79 [53.35, 54.23] | −0.31 [−0.84, +0.22] | **102%** | 34.17 |
+| F all | 7.25 [7.04, 7.46] | −0.05 [−0.28, +0.18] | **99%** | 54.04 [53.58, 54.50] | −0.06 [−0.52, +0.40] | **100%** | 37.57 |
+
+Hopeful trips and meal sources per 1,000 steps (mean [90%]):
+
+| Measure | N newborn | E experienced | P patterns | M maps | V values | PV | F all |
+|---|---|---|---|---|---|---|---|
+| Hopeful trips | 127.11 [125.31, 128.91] | 191.97 [189.37, 194.56] | 191.22 | 190.69 | 124.75 | 124.36 | 125.97 [124.16, 127.79] |
+| Meals at target | 7.50 [7.27, 7.73] | 11.00 [10.74, 11.25] | 11.05 | 11.18 | 7.43 | 7.54 | 7.51 [7.29, 7.73] |
+| Meals en route | 15.55 [15.20, 15.91] | 22.53 [22.04, 23.02] | 22.66 | 22.09 | 14.70 | 14.97 | 15.27 [14.89, 15.65] |
+| Meals off any trip | 31.05 [30.66, 31.43] | 35.99 [35.62, 36.36] | 35.20 | 36.32 | 32.22 | 31.28 | 31.26 [30.92, 31.59] |
+
+**Reading (descriptive, not marks):**
+
+- **The full-reset control (F vs N) holds on every measure:** all seven F − N
+  90% intervals contain 0 (`sleeps_per_1k` −0.05 [−0.28, +0.18], `meals_per_1k`
+  −0.06 [−0.52, +0.40], `hopes` +2.65 [−1.64, +6.94], `hopeful_trips_per_1k`
+  −1.13 [−3.10, +0.84], `meals_at_target` +0.01 [−0.27, +0.30],
+  `meals_en_route` −0.28 [−0.68, +0.11], `meals_off_trip` +0.21 [−0.22,
+  +0.64]).
+- **No barren-world decline on today's default mind:** experience (E) cuts
+  world-5 sleeps by −43% (−3.39 [−3.66, −3.12] sleeps/1k) and raises meals by
+  +28% (+15.42 [+14.84, +16.00] meals/1k), making +64.86 more hopeful trips/1k
+  than N instead of fewer.
+- **Values (V, own values + mushroom) carry the barren gain (92% of sleeps,
+  98% of meals, 104% of trips); patterns (P) isolate false-hope restraint:**
+  with `net_replay` rehearsal cleared (`D245`), wiping P alone closes 7% of the
+  sleep gain and 4% of meals while spiking false `hopes` from 22.11 (E) to
+  53.81 (+18.89 [+14.05, +23.74] above N's 34.92, lifting 8–31 bin bias from
+  +0.037 to +0.053) because P keeps experienced V/mushroom trip-making (191.22
+  trips/1k) without the pattern net's restraint on recently eaten squares.
+  Wiping V alone drops `hopes` to 8.58, and **PV together restores newborn
+  levels** across sleeps (+0.17 [−0.11, +0.44]), meals (−0.31 [−0.84, +0.22]),
+  and hopes (−0.75 [−4.59, +3.09]).
+- **Calibration:** bins below 128 steps unseen are mildly optimistic in every
+  arm (+0.019 to +0.058), while the 128+ bin stays pessimistic for every arm
+  (E −0.031 [−0.037, −0.025], F −0.029 [−0.033, −0.025], N −0.022 [−0.026,
+  −0.018]).
