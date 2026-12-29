@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
-# Curiosity judging (card #444): progress curiosity C against R, fresh seeds
-# 5901-6100, 8 shards of 25, judged once. Marks pinned in docs/curiosity.
-# Block allocated by Nano's "ok, allocate" (2026-12-24), see D14 and the D
-# row for this run. Never rerun an old run: a rerun reuses its SHA and script.
+# Parked on main (D203, D243): fails closed unless an approved judge PR copies
+# its held script over run.sh and sets BLOCK to the allocated block's first
+# seed. Never rerun a spent block (D14).
 set -euo pipefail
-SHARD="${SHARD:?SHARD (0-7) is set by the workflow}"
-BLOCK=5901
-FROM=$((BLOCK + 25 * SHARD))
-cargo build --release --bin curiosity_judge
-mkdir -p "runs/shard-$SHARD"
-./target/release/curiosity_judge --range "$FROM-$((FROM + 24))" \
-  --out "runs/shard-$SHARD" | tee "runs/shard-$SHARD/curiosity.txt"
+: "${BLOCK:?no seed block is allocated (D203); copy an approved held script over run.sh and set BLOCK only on an approved judge PR}"
+echo "no active judge run is wired on main (D203); copy the approved held script over run.sh" >&2
+exit 1

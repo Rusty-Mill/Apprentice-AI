@@ -10,7 +10,7 @@
 # split into 8 shards of 25. Rules pinned in docs/sleep/README.md.
 set -euo pipefail
 SHARD="${SHARD:?SHARD (0-7) is set by the workflow}"
-BLOCK="${BLOCK:?no seed block is allocated (D189); set BLOCK to its first seed only on Nano's decision}"
+BLOCK="${BLOCK:?no seed block is allocated (D189); set BLOCK to its first seed only on the owner decision}"
 FROM=$((BLOCK + 25 * SHARD))
 cargo build --release --bin sleep
 mkdir -p "runs/shard-$SHARD"

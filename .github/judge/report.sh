@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Reads every shard's curiosity.csv under runs/ together: the whole block
-# 5901-6100 or nothing (card #444).
+# Parked on main (D203, D243): fails closed unless an approved judge PR copies
+# its held report script over report.sh and sets BLOCK.
 set -euo pipefail
-cargo build --release --bin curiosity_judge
-./target/release/curiosity_judge --merge runs --expect 5901-6100 | tee runs/report.txt
+: "${BLOCK:?no seed block is allocated (D203); copy an approved held script over report.sh and set BLOCK only on an approved judge PR}"
+echo "no active judge report is wired on main (D203); copy the approved held script over report.sh" >&2
+exit 1

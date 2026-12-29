@@ -1,6 +1,9 @@
 //! The judge scripts must not simulate without an allocated seed block
-//! (D206): a plain label run (only `SHARD`) stops before `cargo` is called.
-//! Synthetic: `cargo` is a stub that records its calls.
+//! (D203, D206, D243): a plain label run (only `SHARD`) stops before `cargo`
+//! is called, and when `run.sh`/`report.sh` are parked on `main` they fail
+//! closed even if `BLOCK` is set. Synthetic: `cargo` is a stub that records
+//! its calls.
+#![cfg(unix)]
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -8,6 +11,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+const ALL_SCRIPTS: [&str; 8] = [
+    "run.sh",
+    "report.sh",
+    "prior-run.sh",
+    "prior-report.sh",
+    "clone-prior-run.sh",
+    "clone-prior-report.sh",
+    "sleep-run.sh",
+    "sleep-report.sh",
+];
 
 /// A directory this call alone creates (`create_dir` fails if the name is
 /// taken), and removes when dropped.
@@ -36,7 +50,13 @@ impl Drop for Scratch {
     }
 }
 
-fn run(script: &str, env: &[(&str, &str)]) -> (bool, String) {
+fn script_path(script: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(".github/judge")
+        .join(script)
+}
+
+fn run(script: &str, env: &[(&str, &str)]) -> (bool, String, String) {
     let scratch = Scratch::new();
     let dir = &scratch.0;
     let log = dir.join("calls");
@@ -49,40 +69,80 @@ fn run(script: &str, env: &[(&str, &str)]) -> (bool, String) {
     let path =
         std::env::join_paths(std::iter::once(dir.clone()).chain(std::env::split_paths(&old)))
             .expect("PATH");
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut cmd = Command::new("bash");
-    cmd.arg(root.join(".github/judge").join(script))
+    cmd.arg(script_path(script))
         .current_dir(dir)
         .env("PATH", path)
         .env_remove("BLOCK");
     cmd.envs(env.iter().copied());
-    let ok = cmd.output().expect("bash").status.success();
-    (ok, fs::read_to_string(&log).unwrap_or_default())
+    let out = cmd.output().expect("bash");
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    (
+        out.status.success(),
+        fs::read_to_string(&log).unwrap_or_default(),
+        err,
+    )
+}
+
+#[test]
+fn every_judge_script_parses_cleanly_in_bash() {
+    for script in ALL_SCRIPTS {
+        let out = Command::new("bash")
+            .arg("-n")
+            .arg(script_path(script))
+            .output()
+            .expect("bash -n");
+        assert!(
+            out.status.success(),
+            "{script} failed bash -n: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
 }
 
 #[test]
 fn a_label_run_without_a_block_simulates_nothing() {
-    for script in [
-        "prior-run.sh",
-        "prior-report.sh",
-        "clone-prior-run.sh",
-        "clone-prior-report.sh",
-    ] {
-        let (ok, calls) = run(script, &[("SHARD", "0")]);
+    for script in ALL_SCRIPTS {
+        let (ok, calls, err) = run(script, &[("SHARD", "0")]);
         assert!(!ok, "{script} must fail without BLOCK");
+        assert!(
+            err.contains("BLOCK") && err.contains("no seed block is allocated"),
+            "{script} failed without the missing-BLOCK guard diagnostic: {err}"
+        );
         assert!(calls.is_empty(), "{script} called cargo: {calls}");
     }
 }
 
 #[test]
+fn active_scripts_fail_closed_when_parked_and_reach_build_when_wired() {
+    for script in ["run.sh", "report.sh"] {
+        let body = fs::read_to_string(script_path(script)).expect("read script");
+        let (ok, calls, err) = run(script, &[("SHARD", "0"), ("BLOCK", "9000")]);
+        if body.contains("# Parked on main") {
+            assert!(!ok, "{script} must fail while parked on main");
+            assert!(
+                err.contains("no active judge"),
+                "{script} failed with unexpected stderr: {err}"
+            );
+            assert!(calls.is_empty(), "{script} called cargo: {calls}");
+        } else {
+            assert!(
+                calls.starts_with("build --release --bin "),
+                "{script} wired on a judge PR did not reach cargo build: {calls}"
+            );
+        }
+    }
+}
+
+#[test]
 fn an_allocated_block_reaches_the_build() {
-    let (_, calls) = run("prior-run.sh", &[("SHARD", "1"), ("BLOCK", "9000")]);
+    let (_, calls, _) = run("prior-run.sh", &[("SHARD", "1"), ("BLOCK", "9000")]);
     assert!(calls.starts_with("build --release --bin prior"), "{calls}");
 }
 
 #[test]
 fn the_clone_prior_run_reaches_its_own_binary_once_a_block_is_set() {
-    let (_, calls) = run("clone-prior-run.sh", &[("SHARD", "1"), ("BLOCK", "9000")]);
+    let (_, calls, _) = run("clone-prior-run.sh", &[("SHARD", "1"), ("BLOCK", "9000")]);
     assert!(
         calls.starts_with("build --release --bin hippo_prior"),
         "{calls}"
