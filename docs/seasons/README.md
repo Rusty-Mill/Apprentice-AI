@@ -209,3 +209,60 @@ Seeds 3901–4100 are now spent; next fresh 4101+ (D149).
 
 Tuning preview at 250 (spent 101–110, not a verdict, D142): (a) +33% [+25%,
 +41%], (b) −29% [−44%, −9%], (c) −0% [−6%, +5%]; see § Tuning.
+
+## Post-D245 diagnostic on spent baseline (1–200)
+
+Diagnostic preview on spent baseline seeds 1–200 (`D14`), season length 250,
+on `main` after cross-OS `libm` float determinism (`D241`, #136), unified
+`Setting::mind` learner construction (`D244`, #137), and the store-wipe fixes
+(`D245`, #138: `Memory::forget_patterns` clears `kept`/`offered` and
+unconsolidated pattern samples, `Memory::forget_maps` preserves
+`kept`/`offered`, `Apprentice::forget_own_values` clears
+`pending`/`goal`/`heat`, and `Arm::Full` additionally calls
+`forget_completion()` and `forget_hippo()`), with today's default regions on
+(`Hippo` D195, `Completer` D206, `Dream` D216, `Warmth` D222).
+
+Reporting only, not a verdict: the once-only fresh-seed verdict on 3901–4100
+above (`D144`, `D149`, `judged/`) stands untouched (`D13`).
+
+| arm | meals 1k | latency 1k | ready 1k | sleeps/1k | meals vs E |
+|---|---|---|---|---|---|
+| E | 55.9 | 23.0 | 0.37 | 7.65 | |
+| P | 57.0 | 24.1 | 0.37 | 7.71 | +2% [+1%, +3%], raw +1.11 [+0.39, +1.84] |
+| M | 55.1 | 23.3 | 0.40 | 7.84 | −1% [−3%, −0%], raw −0.74 [−1.43, −0.06] |
+| V | 53.7 | 24.2 | 0.36 | 8.04 | −4% [−5%, −3%], raw −2.14 [−2.75, −1.53] |
+| U | 42.3 | 30.1 | 0.31 | 8.51 | −24% [−25%, −23%], raw −13.54 [−14.16, −12.91] |
+| F | 41.1 | 35.8 | 0.34 | 8.66 | −26% [−27%, −25%], raw −14.74 [−15.44, −14.05] |
+| N | 41.6 | 32.7 | 0.31 | 8.67 | −25% [−26%, −24%], raw −14.23 [−14.88, −13.58] |
+
+Ready chance level 0.45.
+
+Marks previewed on spent 1–200 (not a verdict, `D14`, `D137`, `D142`):
+
+- **(a) transfer exists** (E vs N meals 1k ≥ +10%): +33% [+32%, +35%], raw
+  +14.23 [+13.58, +14.88]: met (preview). Beside it, the refreshed post-`D245`
+  #1219 bushes baseline on 1–200 (`docs/transfer`): E − N +15.69 [+14.97,
+  +16.41], E 63.8 vs N 48.1.
+- **(b) anticipation** (E vs N latency 1k ≤ −10%): −28% [−34%, −22%], raw
+  −9.63 [−11.92, −7.33]: met (preview).
+- **(c) rule not map** (M vs E meals 1k within ±10%): −1% [−3%, −0%], raw
+  −0.74 [−1.43, −0.06]: met (preview).
+
+Viability (`D140`): newborn sleeps/1k 8.67 vs 2× bushes newborn 2.50 (5.00):
+not viable (barren newborn 4.78, context only).
+
+**Store reading (`D118`, `D142`, descriptive).** Resetting `completer` and
+`hippo` in `Arm::Full` (`D245`) brings F back to N across meals and sleeps
+(104% of the `meals_first_1k` gap, 98% of whole-world meals 330.7 vs 330.1,
+and 99% of whole-world sleeps 51.95 vs 52.00). Although (b) clears −10% on
+these spent seeds, **no arm stands ready for the next band above the 0.45
+chance level** (`ready_first_1k` is 0.31–0.40 in every arm), and the mushroom
+(U) carries 73% of the `latency_first_1k` gain (30.1 vs E 23.0 and N 32.7) as
+well as 95% of `meals_first_1k` and 83–85% of sleeps. That confirms the `D142`
+caveat: faster post-turn meals come from carried view-level foraging skill
+rather than anticipating the band move. With `net_replay` rehearsal cleared
+(`D245`), wiping patterns (P) loses 11% of `latency_first_1k` (39% of
+whole-world latency, 25.1 vs 24.0, N 26.9) while slightly raising
+`meals_first_1k` (+1.11 [+0.39, +1.84], −8% share lost); own values (V)
+contribute 41% of `sleeps_first_1k` (39% of whole-world sleeps, 15% of early
+meals); maps (M) lose 5% of early meals and 3% of early latency.
