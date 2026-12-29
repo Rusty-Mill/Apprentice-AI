@@ -511,6 +511,12 @@ impl From<Recall> for Setting {
     }
 }
 
+impl Default for Setting {
+    fn default() -> Self {
+        Self::from(Recall::default())
+    }
+}
+
 /// Everything one seed showed under one setting.
 #[derive(Debug, Clone, Copy)]
 pub struct Life {

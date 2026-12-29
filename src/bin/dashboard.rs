@@ -19,7 +19,7 @@ use serde::Serialize;
 use apprentice::adaptation::{Change, Setup};
 use apprentice::agent::Agent;
 use apprentice::apprentice::{Apprentice, Drives, Mind};
-use apprentice::memory::{Memory, Recall};
+use apprentice::life::Setting;
 use apprentice::model::Rates;
 use apprentice::sim::{Event, Outcome, Sim};
 use apprentice::world::{Cell, Pos};
@@ -201,8 +201,7 @@ fn ret(seed: u64) -> Result<Life, Error> {
     let config = Setup::for_change(Change::Food).config;
     let mut a = Sim::new(config.clone(), seed)?;
     let mut b = Sim::new(config, seed + 1000)?;
-    let memory = Memory::new(Rates::default(), Recall::default());
-    let mut mind = Apprentice::with_model(Drives::default(), memory, seed);
+    let mut mind = Setting::default().mind(seed);
     let marks = vec![
         Mark {
             t: PHASE,
@@ -216,6 +215,9 @@ fn ret(seed: u64) -> Result<Life, Error> {
     let lede = "The apprentice with memory and patterns lives in world A, then B, then A again. It is never told the world changed. Watch which of its maps it uses, and whether A's map survives B.";
     let mut life = Life::new(seed, lede, &a, marks, 3 * PHASE);
     for t in 0..3 * PHASE {
+        if matches!(t, 0 | PHASE) || t == 2 * PHASE {
+            mind.new_world();
+        }
         let sim = if (PHASE..2 * PHASE).contains(&t) {
             &mut b
         } else {

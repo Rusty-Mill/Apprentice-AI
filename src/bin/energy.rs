@@ -10,11 +10,11 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use apprentice::adaptation::{Change, Setup};
-use apprentice::apprentice::{Apprentice, Drives, Mind};
+use apprentice::apprentice::{Drives, Mind};
 use apprentice::body::Action;
-use apprentice::memory::{Memory, Recall};
+use apprentice::life::Setting;
+use apprentice::memory::Recall;
 use apprentice::metrics::{Metrics, Summary};
-use apprentice::model::Rates;
 use apprentice::sim::{Sim, SimError};
 use apprentice::world::{Cell, Dir, Pos};
 
@@ -105,6 +105,7 @@ fn live(
 }
 
 fn mind_life(seed: u64, mut mind: impl Mind) -> Result<Life, SimError> {
+    mind.new_world();
     let cell = std::cell::RefCell::new(&mut mind);
     live(
         seed,
@@ -114,7 +115,6 @@ fn mind_life(seed: u64, mut mind: impl Mind) -> Result<Life, SimError> {
 }
 
 fn run(name: &str, seed: u64) -> Result<Life, SimError> {
-    let rates = Rates::default();
     let impatient = Drives {
         discount: 0.9,
         ..Drives::default()
@@ -123,28 +123,19 @@ fn run(name: &str, seed: u64) -> Result<Life, SimError> {
         meal_replays: 0,
         ..Recall::default()
     };
+    let build = |drives, recall| {
+        Setting {
+            drives,
+            ..Setting::from(recall)
+        }
+        .mind(seed)
+    };
     match name {
         "sees the map" => live(seed, nearest_food, |_| {}),
-        "phase 4" => mind_life(
-            seed,
-            Apprentice::with_model(impatient, Memory::new(rates, no_replay), seed),
-        ),
-        "meal replay" => mind_life(
-            seed,
-            Apprentice::with_model(impatient, Memory::new(rates, Recall::default()), seed),
-        ),
-        "patient" => mind_life(
-            seed,
-            Apprentice::with_model(Drives::default(), Memory::new(rates, no_replay), seed),
-        ),
-        _ => mind_life(
-            seed,
-            Apprentice::with_model(
-                Drives::default(),
-                Memory::new(rates, Recall::default()),
-                seed,
-            ),
-        ),
+        "phase 4" => mind_life(seed, build(impatient, no_replay)),
+        "meal replay" => mind_life(seed, build(impatient, Recall::default())),
+        "patient" => mind_life(seed, build(Drives::default(), no_replay)),
+        _ => mind_life(seed, Setting::default().mind(seed)),
     }
 }
 

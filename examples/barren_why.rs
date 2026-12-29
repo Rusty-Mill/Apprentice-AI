@@ -4,11 +4,9 @@ use std::collections::HashSet;
 use std::thread;
 
 use apprentice::agent::Agent;
-use apprentice::apprentice::{Apprentice, Drives};
 use apprentice::body::Action;
-use apprentice::life::{Learner, barren, bushes};
-use apprentice::memory::{Memory, Recall};
-use apprentice::model::Rates;
+use apprentice::life::{Learner, Setting, barren, bushes};
+use apprentice::memory::Recall;
 use apprentice::sim::{Config, Event, Sim};
 use apprentice::world::Cell;
 
@@ -31,6 +29,7 @@ struct Look {
 
 fn world(mind: &mut Learner, config: Config, seed: u64) -> Look {
     let mut sim = Sim::new(config, seed).expect("sim");
+    mind.new_world();
     let mut l = Look::default();
     let mut seen: HashSet<_> = HashSet::new();
     for t in 0..1_000 {
@@ -68,8 +67,7 @@ fn world(mind: &mut Learner, config: Config, seed: u64) -> Look {
 }
 
 fn sequence(seed: u64) -> Vec<Look> {
-    let memory = Memory::new(Rates::default(), recall());
-    let mut mind: Learner = Apprentice::with_model(Drives::default(), memory, seed);
+    let mut mind: Learner = Setting::from(recall()).mind(seed);
     (0..5u64)
         .map(|i| {
             let c = if i % 2 == 0 { barren() } else { bushes() };
@@ -91,8 +89,7 @@ fn recall() -> Recall {
 fn newborns(seed: u64) -> Vec<Look> {
     (0..5u64)
         .map(|i| {
-            let memory = Memory::new(Rates::default(), recall());
-            let mut mind: Learner = Apprentice::with_model(Drives::default(), memory, seed);
+            let mut mind: Learner = Setting::from(recall()).mind(seed);
             let c = if i % 2 == 0 { barren() } else { bushes() };
             world(&mut mind, c, seed + 100 * i)
         })

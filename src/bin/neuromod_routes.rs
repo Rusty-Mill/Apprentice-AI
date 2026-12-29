@@ -11,12 +11,11 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::thread;
 
-use apprentice::apprentice::{Apprentice, CryDrive, Drives, Modulation};
+use apprentice::apprentice::{CryDrive, Drives, Modulation};
 use apprentice::caregiver::{self, Arm, Report};
 use apprentice::judge::{Interval, Verdict, seed_list};
 use apprentice::life::{BUSH_STEPS, Life, Measure, Setting, bushes, lives_under};
-use apprentice::memory::{Memory, Recall};
-use apprentice::model::Rates;
+use apprentice::memory::Recall;
 use apprentice::neuromod::Sensitivity;
 
 const USAGE: &str = "\
@@ -96,12 +95,7 @@ fn raised(m: Option<Modulation>, arm: Arm, seed: u64) -> Result<Report, String> 
         urge: URGE,
         ..CryDrive::default()
     };
-    let mut mind = Apprentice::with_model(
-        drives(m),
-        Memory::new(Rates::default(), Recall::default()),
-        seed,
-    )
-    .crying(cry);
+    let mut mind = setting(m).mind(seed).crying(cry);
     let moments = caregiver::raise(&mut mind, bushes(), seed, BUSH_STEPS, arm)
         .map_err(|e| format!("seed {seed}: {e}"))?;
     Ok(caregiver::report(&moments))

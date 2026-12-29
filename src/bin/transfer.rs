@@ -12,10 +12,11 @@ use std::process::ExitCode;
 
 use apprentice::adaptation::{Change, Setup};
 use apprentice::agent::Agent;
-use apprentice::apprentice::{Apprentice, Drives, Mind};
-use apprentice::memory::{Memory, Recall};
+use apprentice::apprentice::Mind;
+use apprentice::life::{Learner, Setting};
+use apprentice::memory::Recall;
 use apprentice::metrics::Metrics;
-use apprentice::model::{Rates, WorldModel, kind};
+use apprentice::model::{WorldModel, kind};
 use apprentice::sim::{Event, Sim, SimError};
 use apprentice::world::{Cell, Pos};
 
@@ -39,18 +40,12 @@ const TRAIL: usize = 100;
 const SETTLED: f64 = 1.5;
 const MINDS: [&str; 2] = ["without patterns", "with patterns"];
 
-type Learner = Apprentice<Memory>;
-
 fn learner(patterns: bool, seed: u64) -> Learner {
     let recall = Recall {
         patterns,
         ..Recall::default()
     };
-    Apprentice::with_model(
-        Drives::default(),
-        Memory::new(Rates::default(), recall),
-        seed,
-    )
+    Setting::from(recall).mind(seed)
 }
 
 fn bush_world(seed: u64) -> Result<Sim, SimError> {
@@ -84,6 +79,7 @@ fn earlier(mind: &mut Learner, seed: u64) -> Result<f64, SimError> {
     let mut tail = Vec::new();
     for i in 0..EARLIER {
         let mut sim = bush_world(seed * 10 + i)?;
+        mind.new_world();
         tail = (0..EARLIER_STEPS).map(|_| step(&mut sim, mind).0).collect();
     }
     let last = &tail[tail.len() - 500..];
@@ -92,6 +88,7 @@ fn earlier(mind: &mut Learner, seed: u64) -> Result<f64, SimError> {
 
 fn fresh(mind: &mut Learner, seed: u64, floor: f64) -> Result<Fresh, SimError> {
     let mut sim = bush_world(1_000 + seed)?;
+    mind.new_world();
     let mut metrics = Metrics::default();
     let mut eaten: HashSet<Pos> = HashSet::new();
     let (mut anticipation, mut settle) = (None, None);
@@ -132,6 +129,7 @@ fn fresh(mind: &mut Learner, seed: u64, floor: f64) -> Result<Fresh, SimError> {
 fn home(patterns: bool, seed: u64) -> Result<u64, SimError> {
     let mut mind = learner(patterns, seed);
     let mut sim = bush_world(seed)?;
+    mind.new_world();
     let mut metrics = Metrics::default();
     for _ in 0..HOME_STEPS {
         let outcome = sim.step(mind.act(&sim.observe()));

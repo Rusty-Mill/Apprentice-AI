@@ -1,16 +1,12 @@
 //! Each world of both life sequences, one by one, for today's default.
 use std::thread;
 
-use apprentice::apprentice::{Apprentice, Drives};
 use apprentice::life::{
-    BARREN_STEPS, BUSH_STEPS, Learner, Stay, UPBRINGING, WORLD_STEPS, barren, bushes, live,
+    BARREN_STEPS, BUSH_STEPS, Learner, Setting, Stay, UPBRINGING, WORLD_STEPS, barren, bushes, live,
 };
-use apprentice::memory::{Memory, Recall};
-use apprentice::model::Rates;
 
 fn sequence(seed: u64, bush_first: bool) -> Vec<Stay> {
-    let memory = Memory::new(Rates::default(), Recall::default());
-    let mut mind: Learner = Apprentice::with_model(Drives::default(), memory, seed);
+    let mut mind: Learner = Setting::default().mind(seed);
     let (first, second) = if bush_first {
         (bushes(), barren())
     } else {

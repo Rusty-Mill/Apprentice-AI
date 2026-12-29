@@ -10,8 +10,8 @@ use crate::adaptation::BUSH_DELAY;
 use crate::agent::Agent;
 use crate::apprentice::{Apprentice, Drives};
 use crate::episode::run_agent;
+use crate::life::Setting;
 use crate::memory::{Memory, Recall};
-use crate::model::Rates;
 use crate::rng::Rng;
 use crate::sim::{Config, Regrowth, Sim, SimError};
 use crate::world::{Grid, Layout};
@@ -79,9 +79,11 @@ pub fn newborn_with(recall: Recall, seed: u64) -> Result<(Learner, Sim), SimErro
 
 /// The same, with memory set by `recall` and wants by `drives`.
 pub fn newborn_as(recall: Recall, drives: Drives, seed: u64) -> Result<(Learner, Sim), SimError> {
-    let memory = Memory::new(Rates::default(), recall);
-    let mind = Apprentice::with_model(drives, memory, seed);
-    Ok((mind, Sim::new(config(), seed)?))
+    let setting = Setting {
+        drives,
+        ..Setting::from(recall)
+    };
+    Ok((setting.mind(seed), Sim::new(config(), seed)?))
 }
 
 /// A life at home: the mind, the home as it left it, and its home map.
@@ -149,5 +151,14 @@ mod tests {
             .filter(|&p| home.grid().get(p) != changed.grid().get(p))
             .count();
         assert_eq!(differ, 2, "one wall gone, one wall new");
+    }
+
+    #[test]
+    fn newborn_wires_per_life_dream_seed_and_hippo() {
+        let (a, _) = newborn(7).expect("room");
+        let (b, _) = newborn(8).expect("room");
+        assert_eq!(a.model().recall().dream.map(|d| d.seed), Some(7));
+        assert_eq!(b.model().recall().dream.map(|d| d.seed), Some(8));
+        assert!(a.hippo().is_some());
     }
 }

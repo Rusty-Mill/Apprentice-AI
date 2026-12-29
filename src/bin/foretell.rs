@@ -15,11 +15,10 @@ use std::process::ExitCode;
 
 use apprentice::adaptation::{Change, Setup};
 use apprentice::agent::Agent;
-use apprentice::apprentice::{Apprentice, Drives};
 use apprentice::body::{Said, Voice, Word};
-use apprentice::memory::{Memory, Recall};
+use apprentice::life::{Learner, Setting};
 use apprentice::mentor::{Foretell, GROWS_BACK, Mentor, STAYS_GONE, Teaching};
-use apprentice::model::{Rates, WorldModel, kind};
+use apprentice::model::{WorldModel, kind};
 use apprentice::patterns::Last;
 use apprentice::sim::{Config, Event, Regrowth, Sim, SimError};
 use apprentice::world::{Cell, Pos};
@@ -35,7 +34,6 @@ DIR/foretell.csv (default DIR: runs/foretell). Each upbringing world lasts S
 steps (default 1,000).";
 
 type Error = Box<dyn std::error::Error>;
-type Learner = Apprentice<Memory>;
 
 /// Each mind's mentors: how each foretells, and its voice.
 type Mentors = &'static [(Foretell, u8)];
@@ -96,7 +94,6 @@ struct Stay {
 impl Life {
     /// A newborn mind with `mentors`.
     fn new(mentors: Mentors, seed: u64) -> Self {
-        let memory = Memory::new(Rates::default(), Recall::default());
         let mentor = |i: usize, &(foretells, voice): &(Foretell, u8)| {
             let teaching = Teaching {
                 fade: u64::MAX,
@@ -106,7 +103,7 @@ impl Life {
             Mentor::new(teaching, seed + i as u64).with_voice(Voice(voice))
         };
         Self {
-            mind: Apprentice::with_model(Drives::default(), memory, seed),
+            mind: Setting::default().mind(seed),
             mentors: mentors
                 .iter()
                 .enumerate()
@@ -142,6 +139,7 @@ impl Life {
 
     fn live(&mut self, config: Config, seed: u64, steps: usize) -> Result<Stay, SimError> {
         let mut sim = Sim::new(config, seed)?;
+        self.mind.new_world();
         let mut eaten: HashSet<Pos> = HashSet::new();
         let mut stay = Stay::default();
         for t in 0..steps {

@@ -12,11 +12,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use apprentice::adaptation::BUSH_DELAY;
-use apprentice::apprentice::{Apprentice, Drives};
 use apprentice::lessons::{Course, Lesson, live, study};
-use apprentice::memory::{Memory, Recall};
+use apprentice::life::Setting;
 use apprentice::metrics::Summary;
-use apprentice::model::Rates;
 use apprentice::sim::{Config, Regrowth, SimError};
 use apprentice::world::Layout;
 
@@ -69,23 +67,14 @@ struct Sitting {
 }
 
 fn sit(name: &str, seed: u64) -> Result<Sitting, SimError> {
-    let memory = Memory::new(Rates::default(), Recall::default());
-    let mut mind = Apprentice::with_model(Drives::default(), memory, seed);
+    let mut mind = Setting::default().mind(seed);
     let course = course();
     let first = seed * 10;
     let lessons = match name {
         "lessons" => study(&mut mind, &course, first)?,
         "hard worlds" => {
             // The same steps the course took on this seed, in hard worlds.
-            let schedule = study(
-                &mut Apprentice::with_model(
-                    Drives::default(),
-                    Memory::new(Rates::default(), Recall::default()),
-                    seed,
-                ),
-                &course,
-                first,
-            )?;
+            let schedule = study(&mut Setting::default().mind(seed), &course, first)?;
             for (i, lesson) in schedule.iter().enumerate() {
                 live(&mut mind, &hard(), first + i as u64, lesson.steps)?;
             }

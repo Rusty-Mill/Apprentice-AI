@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use apprentice::adaptation::{self, Change, Recovery, Setup, Trace};
 use apprentice::agent::ReflexAgent;
 use apprentice::apprentice::{Apprentice, Drives, Watched};
-use apprentice::memory::{Memory, Recall};
+use apprentice::life::Setting;
 use apprentice::model::Rates;
 use apprentice::report::{self, Line};
 use apprentice::sim::Regrowth;
@@ -44,13 +44,7 @@ fn live(mind: &str, setup: &Setup) -> Result<Trace, SimError> {
         "drive + curiosity" => {
             adaptation::run(setup, &mut Apprentice::new(Drives::default(), rates, seed))
         }
-        _ => {
-            let memory = Memory::new(rates, Recall::default());
-            adaptation::run(
-                setup,
-                &mut Apprentice::with_model(Drives::default(), memory, seed),
-            )
-        }
+        _ => adaptation::run(setup, &mut Setting::default().mind(seed)),
     }
 }
 

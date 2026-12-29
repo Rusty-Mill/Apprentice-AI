@@ -12,11 +12,9 @@
 
 use std::process::ExitCode;
 
-use apprentice::apprentice::{Apprentice, Drives};
+use apprentice::apprentice::Drives;
 use apprentice::body::Observation;
-use apprentice::life::{self, Learner};
-use apprentice::memory::{Memory, Recall};
-use apprentice::model::Rates;
+use apprentice::life::{self, Learner, Setting};
 use apprentice::mushroom::{Teach, Wiring, percept};
 use apprentice::routing::{Route, Table};
 use apprentice::sim::{Event, Sim};
@@ -124,9 +122,12 @@ struct Life {
 }
 
 fn mind(seed: u64, arm: Arm, weight: f64) -> Learner {
-    let model = Memory::new(Rates::default(), Recall::default());
     // Every arm starts with no mushroom, not the default's felt one (D95).
-    let a: Learner = Apprentice::with_model(Drives::default(), model, seed).without_mushroom();
+    let a: Learner = Setting {
+        mushroom: None,
+        ..Setting::default()
+    }
+    .mind(seed);
     match arm {
         Arm::Off => a,
         Arm::On => a.mushroom(Wiring::new(seed)),
