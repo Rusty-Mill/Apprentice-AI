@@ -243,6 +243,10 @@ fn world_five(seed: u64, arm: Arm, setting: Setting) -> Result<World, Error> {
     if matches!(arm, Arm::Values | Arm::PatternsValues | Arm::Full) {
         mind.forget_values();
     }
+    if arm == Arm::Full {
+        mind.model_mut().forget_completion();
+        mind.forget_hippo();
+    }
     let volatility = mind.volatility();
     let mut calibration = Calibration::default();
     let mut trips = Trips::default();

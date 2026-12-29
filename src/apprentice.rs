@@ -365,12 +365,14 @@ impl<M: WorldModel> Apprentice<M> {
 
     /// Wipes its own learned values except the mushroom, as at birth:
     /// valence, volatility, when it last saw each square, surprise, words
-    /// heard and their meanings, neuromod levels and the crier
-    /// (docs/transfer, arm V).
+    /// heard and their meanings, neuromod levels, curiosity, the crier and
+    /// warmth (docs/transfer, arm V).
     pub fn forget_own_values(&mut self) {
         self.valence = Valence::new(self.drives.optimism);
         self.volatility = 0.0;
         self.last_seen.clear();
+        self.pending = None;
+        self.goal = None;
         self.surprise = 0.0;
         self.told.clear();
         self.lexicon.clear();
@@ -381,6 +383,9 @@ impl<M: WorldModel> Apprentice<M> {
         if let Some(c) = &mut self.crier {
             *c = Crier::new(c.drive);
         }
+        if let Some(h) = &mut self.heat {
+            h.clear();
+        }
     }
 
     /// Wipes what the mushroom region learned, rewired as at birth; nothing
@@ -388,6 +393,14 @@ impl<M: WorldModel> Apprentice<M> {
     pub fn forget_mushroom(&mut self) {
         if let Some(m) = &mut self.mushroom {
             *m = Wired::new(m.wiring);
+        }
+    }
+
+    /// Wipes what the clone learner in the hippocampus learned, as at birth;
+    /// nothing if it has none.
+    pub fn forget_hippo(&mut self) {
+        if let Some(h) = &mut self.hippo {
+            h.clear();
         }
     }
 
@@ -1169,9 +1182,19 @@ mod tests {
 
     #[test]
     fn forgetting_values_returns_them_to_birth() {
-        let mut a = taught(0.0);
+        let mut a = taught(0.0).warm(Warmth::TUNED).hippocampus(Hippo::new(7));
         a.volatility = 0.3;
-        a.act(&open(10));
+        let mut warm_obs = open(10);
+        warm_obs.warmth = 3;
+        a.act(&warm_obs);
+        a.feel(&Outcome {
+            event: Event::Hurt,
+            energy: 20,
+            slept: false,
+        });
+        a.act(&open(20));
+        assert_ne!(a.heat(), Some(&Heat::new(Warmth::TUNED)));
+        assert!(a.hippo().is_some_and(|h| h.size() > 0));
         a.last_seen.insert(ORIGIN, 4);
         a.forget_values();
         let born = apprentice(0.0);
@@ -1179,6 +1202,9 @@ mod tests {
         assert_eq!(a.volatility, 0.0);
         assert!(a.last_seen.is_empty() && a.lexicon.is_empty());
         assert_eq!(a.signals(), Signals::default());
+        assert_eq!(a.heat(), Some(&Heat::new(Warmth::TUNED)));
+        a.forget_hippo();
+        assert_eq!(a.hippo(), Some(&Hippo::new(7)));
     }
 
     #[test]

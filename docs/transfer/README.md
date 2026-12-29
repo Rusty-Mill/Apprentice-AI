@@ -40,11 +40,11 @@ One wipe at the start of the unseen world, after the K worlds:
 | Arm | Wiped | Code |
 |---|---|---|
 | **E** experienced | nothing | |
-| **P** patterns | the patterns network, as at birth | `model_mut().forget_patterns()` |
-| **M** maps | the catalog of maps, fast beliefs, diary, active memory, doubt | `model_mut().forget_maps(..)` |
-| **V** own values | valence, volatility, last seen, surprise, words heard and meanings, neuromod, crier | `forget_own_values()` |
+| **P** patterns | the patterns network, its rehearsal samples, and unconsolidated pattern observations/confirmations, as at birth | `model_mut().forget_patterns()` |
+| **M** maps | the catalog of maps, fast beliefs, diary, active memory, doubt (keeps patterns, pattern rehearsal, and completion) | `model_mut().forget_maps(..)` |
+| **V** own values | valence, volatility, last seen, surprise, words heard and meanings, neuromod, curiosity, crier, warmth | `forget_own_values()` |
 | **U** mushroom | the felt-taught mushroom region, rewired as at birth | `forget_mushroom()` |
-| **F** full reset | P + M + V + U on the same apprentice (the control) | |
+| **F** full reset | all learned stores on the same apprentice: P + M + V + U + completion net + hippo clone learner (the control, D245) | `forget_completion()`, `forget_hippo()` |
 | **N** newborn | a fresh apprentice, straight into the unseen world | `Setting::mind(seed)` |
 
 `forget_values()`, which decline uses, is now `forget_own_values()` followed

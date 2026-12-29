@@ -62,6 +62,11 @@ impl Heat {
         }
     }
 
+    /// Wipes what warmth taught, keeping its settings.
+    pub fn clear(&mut self) {
+        *self = Self::new(self.set);
+    }
+
     /// The warmth felt at `at` lately, as a level; 0 if unfelt or forgotten.
     pub fn level(&self, at: Pos) -> usize {
         match self.felt.get(&at) {

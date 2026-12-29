@@ -24,10 +24,10 @@ measured.
 | Arm | What is wiped | What it keeps |
 |---|---|---|
 | **E** experienced | nothing | everything |
-| **P** patterns | the patterns network, rebuilt as at birth | maps, diary, its own values |
-| **M** memory | the catalog of maps (one fresh map, active), fast beliefs, the day's diary and meals, active memory, tallies, rehearsal samples, doubt | patterns, its own values |
-| **V** values | the apprentice's own learned values: valence (enter, eat, rest), volatility, when it last saw each square, words heard and their meanings | patterns, maps |
-| **F** full reset | P + M + V on the same apprentice | its random-number stream and clock |
+| **P** patterns | the patterns network, its rehearsal samples, and unconsolidated pattern observations/confirmations, rebuilt as at birth | maps, diary sightings, its own values |
+| **M** memory | the catalog of maps (one fresh map, active), fast beliefs, the day's diary and meals, active memory, tallies, doubt | patterns, pattern rehearsal samples, completion net, its own values |
+| **V** values | the apprentice's own learned values: valence (enter, eat, rest), volatility, when it last saw each square, words heard and their meanings, mushroom, warmth | patterns, maps |
+| **F** full reset | all learned stores (P + M + V + completion net + hippo clone learner, D245) on the same apprentice | its random-number stream and clock |
 | **N** newborn | a new apprentice with seed `seed`, straight into world 5 | nothing |
 
 "Network" in the ask: the patterns are the only network the apprentice
