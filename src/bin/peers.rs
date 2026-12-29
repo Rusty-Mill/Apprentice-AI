@@ -15,10 +15,9 @@ use std::process::ExitCode;
 
 use apprentice::adaptation::{Change, Setup};
 use apprentice::agent::Agent;
-use apprentice::apprentice::{Apprentice, Drives};
 use apprentice::body::{Said, Voice};
-use apprentice::memory::{Memory, Recall};
-use apprentice::model::{Rates, WorldModel, kind};
+use apprentice::life::{Learner, Setting};
+use apprentice::model::{WorldModel, kind};
 use apprentice::peer;
 use apprentice::sim::{Config, Event, Regrowth, Sim, SimError};
 use apprentice::world::{Cell, Pos};
@@ -34,7 +33,6 @@ DIR/peers.csv (default DIR: runs/peers). Each upbringing world lasts S
 steps (default 1,000).";
 
 type Error = Box<dyn std::error::Error>;
-type Learner = Apprentice<Memory>;
 
 /// The voice each apprentice hears its companion in.
 const COMPANION: Voice = Voice(1);
@@ -102,8 +100,7 @@ fn barren() -> Config {
 }
 
 fn newborn(seed: u64) -> Learner {
-    let memory = Memory::new(Rates::default(), Recall::default());
-    Apprentice::with_model(Drives::default(), memory, seed)
+    Setting::default().mind(seed)
 }
 
 /// What a stretch in one world showed.
@@ -127,7 +124,8 @@ struct Body {
 }
 
 impl Body {
-    fn new(mind: Learner, config: Config, seed: u64) -> Result<Self, SimError> {
+    fn new(mut mind: Learner, config: Config, seed: u64) -> Result<Self, SimError> {
+        mind.new_world();
         Ok(Self {
             mind,
             sim: Sim::new(config, seed)?,

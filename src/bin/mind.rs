@@ -148,6 +148,9 @@ fn trial(place: Place, seed: u64) -> Result<Trial, Error> {
     // then again to record the run-up against that map.
     let (_, _, home_map) = at_home(seed)?;
     let (mut mind, mut sim) = newborn(seed)?;
+    if sim.t() == 0 {
+        mind.new_world();
+    }
     let mut steps = Vec::with_capacity(BEFORE + TRIAL_STEPS);
     for t in 0..HOME_STEPS {
         let outcome = sim.step(mind.act(&sim.observe()));
@@ -157,6 +160,9 @@ fn trial(place: Place, seed: u64) -> Result<Trial, Error> {
         }
     }
     let mut there = world(place, &sim, seed);
+    if there.t() == 0 {
+        mind.new_world();
+    }
     for _ in 0..TRIAL_STEPS {
         let outcome = there.step(mind.act(&there.observe()));
         mind.feel(&outcome);

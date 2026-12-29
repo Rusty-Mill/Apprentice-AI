@@ -3,13 +3,11 @@
 //! A table missing a route lives differently, so the check is not vacuous.
 
 use apprentice::agent::Agent;
-use apprentice::apprentice::{Apprentice, CryDrive, Drives, Modulation};
+use apprentice::apprentice::{CryDrive, Drives, Modulation};
 use apprentice::caregiver::{self, Arm};
 use apprentice::episode::{After, Step, run_agent};
-use apprentice::life::{self, Learner};
-use apprentice::memory::{Memory, Recall};
+use apprentice::life::{self, Learner, Setting};
 use apprentice::mentor::{Foretell, Mentor, Teaching};
-use apprentice::model::Rates;
 use apprentice::mushroom::{Teach, Wiring};
 use apprentice::neuromod::Sensitivity;
 use apprentice::routing::{Region, Route, Table};
@@ -24,11 +22,11 @@ fn learner(table: Option<Table>) -> Learner {
 }
 
 fn learner_with(drives: Drives, table: Option<Table>) -> Learner {
-    let mind = Apprentice::with_model(
+    let mind = Setting {
         drives,
-        Memory::new(Rates::default(), Recall::default()),
-        SEED,
-    );
+        ..Setting::default()
+    }
+    .mind(SEED);
     match table {
         Some(t) => mind.routed(t),
         None => mind,

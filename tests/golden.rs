@@ -28,16 +28,22 @@
 //! `adaptation_food_moves`, `relearn_a_b_a`), now bit-identical across Linux
 //! and Windows; `lessons_course`, `mentor_speaks_and_is_heard` and
 //! `experiment_episodes` are unchanged.
+//!
+//! Re-pinned for unified `Setting::mind` learner construction (Q49, D244):
+//! the five `learner()`-based hashes (`adaptation_walls_move`,
+//! `adaptation_food_moves`, `relearn_a_b_a`, `lessons_course`,
+//! `mentor_speaks_and_is_heard`), which now wire per-life `Dream::seed`
+//! (D214) and `Hippo` (D195) as `life::life` already did;
+//! `whole_life_with_home_test` and `experiment_episodes` are unchanged.
 
 use apprentice::adaptation::{self, Change};
 use apprentice::agent::Agent;
-use apprentice::apprentice::{Apprentice, Drives};
 use apprentice::episode::{After, Step, run_agent};
 use apprentice::experiment;
 use apprentice::home;
 use apprentice::lessons::{self, Course};
-use apprentice::life::{self, Learner};
-use apprentice::memory::{Memory, Recall};
+use apprentice::life::{self, Learner, Setting};
+use apprentice::memory::Recall;
 use apprentice::mentor::{Foretell, Mentor, Teaching};
 use apprentice::model::{PredictiveCoding, Rates};
 use apprentice::relearn;
@@ -54,11 +60,7 @@ fn fnv(text: &str) -> u64 {
 }
 
 fn learner() -> Learner {
-    Apprentice::with_model(
-        Drives::default(),
-        Memory::new(Rates::default(), Recall::default()),
-        SEED,
-    )
+    Setting::default().mind(SEED)
 }
 
 fn check(name: &str, output: impl std::fmt::Debug, want: u64) {
@@ -87,12 +89,12 @@ fn adaptation(change: Change, want: u64) {
 
 #[test]
 fn adaptation_walls_move() {
-    adaptation(Change::Walls, 0x95d1_a0bb_b371_1a07);
+    adaptation(Change::Walls, 0x8635_2975_b835_8e4b);
 }
 
 #[test]
 fn adaptation_food_moves() {
-    adaptation(Change::Food, 0x99bc_dc02_a583_9b3c);
+    adaptation(Change::Food, 0x553d_f76d_460e_28bb);
 }
 
 #[test]
@@ -105,7 +107,7 @@ fn relearn_a_b_a() {
     check(
         "relearn",
         relearn::run(&setup, &mut learner()),
-        0x9bb6_dfe5_f239_3602,
+        0xb5a3_635c_1a34_1b35,
     );
 }
 
@@ -119,7 +121,7 @@ fn lessons_course() {
     check(
         "lessons",
         lessons::study(&mut learner(), &course, SEED),
-        0x6ee5_61c5_cdec_6c48,
+        0x88a7_660f_7ae7_8b8d,
     );
 }
 
@@ -141,7 +143,7 @@ fn mentor_speaks_and_is_heard() {
         log.push((sim.pos(), step.outcome));
     });
     run_agent(&mut sim, &mut mind, &mut [&mut mentor], 600, &mut watch);
-    check("mentor", (log, mind.place()), 0xf153_53d5_8091_61fa);
+    check("mentor", (log, mind.place()), 0x6e0c_6ffc_79e0_e5de);
 }
 
 /// A fixed reflex agent while a world model watches, episode by episode.

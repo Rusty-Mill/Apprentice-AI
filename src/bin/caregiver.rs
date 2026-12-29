@@ -6,12 +6,10 @@
 use std::process::ExitCode;
 use std::thread;
 
-use apprentice::apprentice::{Apprentice, CryDrive, Drives};
+use apprentice::apprentice::CryDrive;
 use apprentice::caregiver::{self, Arm, Report};
 use apprentice::judge::Interval;
-use apprentice::life::{BUSH_STEPS, bushes};
-use apprentice::memory::{Memory, Recall};
-use apprentice::model::Rates;
+use apprentice::life::{BUSH_STEPS, Setting, bushes};
 
 const USAGE: &str = "\
 usage: caregiver [--from SEED] [--seeds N] [--and SEED] [--urge U] [--judge]
@@ -64,12 +62,7 @@ fn raise(seed: u64, urge: f64) -> Result<[Report; 3], String> {
     };
     let mut out = [Report::default(); 3];
     for (slot, arm) in out.iter_mut().zip(ARMS) {
-        let mut mind = Apprentice::with_model(
-            Drives::default(),
-            Memory::new(Rates::default(), Recall::default()),
-            seed,
-        )
-        .crying(drive);
+        let mut mind = Setting::default().mind(seed).crying(drive);
         let moments = caregiver::raise(&mut mind, bushes(), seed, BUSH_STEPS, arm)
             .map_err(|e| format!("seed {seed}: {e}"))?;
         *slot = caregiver::report(&moments);

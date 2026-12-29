@@ -10,10 +10,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::thread;
 
-use apprentice::apprentice::{Apprentice, Drives};
+use apprentice::apprentice::Drives;
 use apprentice::judge::Interval;
 use apprentice::life::{BARREN_STEPS, Learner, Setting, Stay, barren, barren_test_watched, raise};
-use apprentice::memory::{Memory, Recall};
+use apprentice::memory::Recall;
 use apprentice::model::Rates;
 use apprentice::model::{WorldModel, kind};
 use apprentice::sim::{Event, Outcome, Sim};
@@ -229,8 +229,7 @@ struct World {
 /// first.
 fn world_five(seed: u64, arm: Arm, setting: Setting) -> Result<World, Error> {
     let mut mind = if arm == Arm::Newborn {
-        let memory = Memory::new(Rates::default(), setting.recall);
-        Apprentice::with_model(setting.drives, memory, seed)
+        setting.mind(seed)
     } else {
         raise(setting, seed, &barren())?.0
     };

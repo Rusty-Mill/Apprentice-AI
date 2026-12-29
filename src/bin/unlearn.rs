@@ -12,9 +12,9 @@ use std::process::ExitCode;
 
 use apprentice::adaptation::{Change, Setup};
 use apprentice::agent::Agent;
-use apprentice::apprentice::{Apprentice, Drives};
-use apprentice::memory::{Memory, Recall};
-use apprentice::model::{Rates, kind};
+use apprentice::life::{Learner, Setting};
+use apprentice::memory::Recall;
+use apprentice::model::kind;
 use apprentice::patterns::{Last, PatternNet, Surprise};
 use apprentice::sim::{Config, Event, Regrowth, Sim, SimError};
 use apprentice::world::{Cell, Pos};
@@ -31,7 +31,6 @@ each context's surprise (D173); also prints a noise burst test (docs/evidence); 
 only that test, with a burst of STEPS barren steps.";
 
 type Error = Box<dyn std::error::Error>;
-type Learner = Apprentice<Memory>;
 
 const UPBRINGINGS: [usize; 3] = [1_000, 3_000, 9_000];
 const AFTER: usize = 4_000;
@@ -90,9 +89,9 @@ fn recall(rule: Option<Surprise>) -> Recall {
 /// and `RECOVER` steps after it.
 fn burst(seed: u64, rule: Option<Surprise>, len: usize) -> Result<(f64, f64, f64), SimError> {
     let bushes = Setup::for_change(Change::Food).config;
-    let memory = Memory::new(Rates::default(), recall(rule));
-    let mut mind = Apprentice::with_model(Drives::default(), memory, seed);
+    let mut mind = Setting::from(recall(rule)).mind(seed);
     let stay = |sim: &mut Sim, mind: &mut Learner, steps: usize| {
+        mind.new_world();
         for _ in 0..steps {
             let outcome = sim.step(mind.act(&sim.observe()));
             mind.feel(&outcome);
@@ -110,15 +109,16 @@ fn burst(seed: u64, rule: Option<Surprise>, len: usize) -> Result<(f64, f64, f64
 
 fn live(upbringing: usize, seed: u64, rule: Option<Surprise>) -> Result<Life, SimError> {
     let bushes = Setup::for_change(Change::Food).config;
-    let memory = Memory::new(Rates::default(), recall(rule));
-    let mut mind = Apprentice::with_model(Drives::default(), memory, seed);
+    let mut mind = Setting::from(recall(rule)).mind(seed);
     let mut home = Sim::new(bushes.clone(), seed)?;
+    mind.new_world();
     for _ in 0..upbringing {
         let outcome = home.step(mind.act(&home.observe()));
         mind.feel(&outcome);
     }
     let before = belief(&mind);
     let mut sim = Sim::new(barren(&bushes), seed + 5_000)?;
+    mind.new_world();
     let mut eaten: HashMap<Pos, usize> = HashMap::new();
     let mut expected = (0, 0);
     let (mut unlearned, mut early, mut late) = (None, 0, 0);

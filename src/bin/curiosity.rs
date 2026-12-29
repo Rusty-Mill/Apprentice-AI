@@ -7,11 +7,8 @@
 
 use std::process::ExitCode;
 
-use apprentice::apprentice::{Apprentice, Drives};
 use apprentice::curiosity::Curiosity;
-use apprentice::life::{self, Learner};
-use apprentice::memory::{Memory, Recall};
-use apprentice::model::Rates;
+use apprentice::life::{self, Learner, Setting};
 use apprentice::noise::{Fixture, busiest};
 
 const USAGE: &str = "\
@@ -88,8 +85,7 @@ fn parse() -> Result<Args, String> {
 }
 
 fn mind(seed: u64, curiosity: Option<Curiosity>) -> Result<Learner, String> {
-    let model = Memory::new(Rates::default(), Recall::default());
-    let a = Apprentice::with_model(Drives::default(), model, seed);
+    let a = Setting::default().mind(seed);
     match curiosity {
         Some(c) => a.curious(c),
         None => Ok(a),

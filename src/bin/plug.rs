@@ -10,12 +10,9 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
-use apprentice::apprentice::{Apprentice, Drives};
 use apprentice::episode::Port;
 use apprentice::home;
-use apprentice::life::{self, BUSH_STEPS, Learner};
-use apprentice::memory::{Memory, Recall};
-use apprentice::model::Rates;
+use apprentice::life::{self, BUSH_STEPS, Learner, Setting};
 use apprentice::plug::{DEADLINE, Plugged, agent_seed};
 
 const USAGE: &str = "\
@@ -68,8 +65,7 @@ where
 }
 
 fn apprentice(seed: u64) -> Learner {
-    let memory = Memory::new(Rates::default(), Recall::default());
-    Apprentice::with_model(Drives::default(), memory, seed)
+    Setting::default().mind(seed)
 }
 
 fn row(name: &str, t: &Tally, seeds: u64) -> String {

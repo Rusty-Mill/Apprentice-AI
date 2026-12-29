@@ -11,11 +11,10 @@ use std::process::ExitCode;
 
 use apprentice::adaptation::{Change, Setup};
 use apprentice::agent::Agent;
-use apprentice::apprentice::{Apprentice, Drives};
-use apprentice::memory::{Memory, Recall};
+use apprentice::life::{Learner, Setting};
 use apprentice::mentor::{Mentor, Teaching};
 use apprentice::metrics::Metrics;
-use apprentice::model::{KINDS, Rates, kind, most_likely};
+use apprentice::model::{KINDS, kind, most_likely};
 use apprentice::sim::{Sim, SimError};
 use apprentice::world::Cell;
 
@@ -57,7 +56,7 @@ struct Life {
 }
 
 /// Whether each of the mentor's words most likely means its own kind.
-fn knows_words(mind: &Apprentice<Memory>, mentor: &Mentor) -> bool {
+fn knows_words(mind: &Learner, mentor: &Mentor) -> bool {
     KINDS_ALL.iter().all(|&cell| {
         mind.meaning(mentor.word(cell))
             .and_then(|m| most_likely(&m))
@@ -67,8 +66,8 @@ fn knows_words(mind: &Apprentice<Memory>, mentor: &Mentor) -> bool {
 
 fn live(name: &str, seed: u64) -> Result<Life, SimError> {
     let mut sim = Sim::new(Setup::for_change(Change::Food).config, seed)?;
-    let memory = Memory::new(Rates::default(), Recall::default());
-    let mut mind = Apprentice::with_model(Drives::default(), memory, seed);
+    let mut mind = Setting::default().mind(seed);
+    mind.new_world();
     let teaching = Teaching {
         names: name.ends_with("naming"),
         ..Teaching::default()

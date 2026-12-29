@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 use apprentice::adaptation::{Change, Setup as AdaptSetup};
 use apprentice::apprentice::{Apprentice, Drives};
-use apprentice::memory::{Memory, Recall};
+use apprentice::life::Setting;
 use apprentice::model::Rates;
 use apprentice::relearn::{self, Learning, Setup, Trace, mixed_up};
 use apprentice::report::{self, Line};
@@ -32,11 +32,7 @@ fn live(mind: &str, setup: &Setup) -> Result<Trace, SimError> {
     if mind == "apprentice" {
         return relearn::run(setup, &mut Apprentice::new(Drives::default(), rates, seed));
     }
-    let memory = Memory::new(rates, Recall::default());
-    relearn::run(
-        setup,
-        &mut Apprentice::with_model(Drives::default(), memory, seed),
-    )
+    relearn::run(setup, &mut Setting::default().mind(seed))
 }
 
 struct Args {

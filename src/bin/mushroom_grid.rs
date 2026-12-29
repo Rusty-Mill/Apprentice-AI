@@ -4,10 +4,7 @@
 
 use std::process::ExitCode;
 
-use apprentice::apprentice::{Apprentice, Drives};
-use apprentice::life::{self, Learner};
-use apprentice::memory::{Memory, Recall};
-use apprentice::model::Rates;
+use apprentice::life::{self, Learner, Setting};
 use apprentice::mushroom::Wiring;
 use apprentice::sim::Event;
 
@@ -54,10 +51,12 @@ struct Tally {
 }
 
 fn live(seed: u64, steps: usize, on: bool) -> Result<Tally, String> {
-    let model = Memory::new(Rates::default(), Recall::default());
     // Off means no mushroom, not the default's felt one (D95).
-    let mut mind: Learner =
-        Apprentice::with_model(Drives::default(), model, seed).without_mushroom();
+    let mut mind: Learner = Setting {
+        mushroom: None,
+        ..Setting::default()
+    }
+    .mind(seed);
     if on {
         mind = mind.mushroom(Wiring::new(seed));
     }

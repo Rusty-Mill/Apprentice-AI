@@ -203,6 +203,7 @@ pub fn raise<A: Agent>(
     arm: Arm,
 ) -> Result<Vec<Moment>, SimError> {
     let mut sim = Sim::new(config, seed)?;
+    agent.new_world();
     let mut carer = Carer::new(arm, seed);
     let mut body = Body::default();
     let mut moments = Vec::with_capacity(steps);

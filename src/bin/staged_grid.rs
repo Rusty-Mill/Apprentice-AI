@@ -6,10 +6,7 @@
 use std::fs;
 use std::process::ExitCode;
 
-use apprentice::apprentice::{Apprentice, Drives};
-use apprentice::life::{self, Learner, Stay};
-use apprentice::memory::{Memory, Recall};
-use apprentice::model::Rates;
+use apprentice::life::{self, Learner, Setting, Stay};
 use apprentice::staging::{Label, Regions, Rule, STAGES, Stages};
 
 const USAGE: &str = "\
@@ -50,8 +47,7 @@ fn parse() -> Result<Args, String> {
 
 /// One bush life under `stages`, and what staging logged.
 fn live(seed: u64, steps: usize, stages: Stages) -> Result<(Stay, Stages), String> {
-    let model = Memory::new(Rates::default(), Recall::default());
-    let mut mind: Learner = Apprentice::with_model(Drives::default(), model, seed).staged(stages);
+    let mut mind: Learner = Setting::default().mind(seed).staged(stages);
     let stay = life::live(&mut mind, life::bushes(), seed, steps).map_err(|e| e.to_string())?;
     let stages = mind.stages().cloned().ok_or("staging lost")?;
     Ok((stay, stages))
