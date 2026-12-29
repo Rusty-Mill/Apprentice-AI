@@ -487,11 +487,11 @@ fn carry_mark(rows: &[Row], cols: &[String]) -> Result<(), Error> {
         .iter()
         .map(|r| {
             let ratio = |arm: usize| (r.1[arm][e] + 1.0) / (r.1[arm][n] + 1.0);
-            (ratio(1) / ratio(0)).ln()
+            apprentice::math::ln(ratio(1) / ratio(0))
         })
         .collect();
     let l = Interval::mean(&logs)?;
-    let back = |x: f64| x.exp() - 1.0;
+    let back = |x: f64| apprentice::math::exp(x) - 1.0;
     let i = Interval {
         lo: back(l.lo),
         mid: back(l.mid),

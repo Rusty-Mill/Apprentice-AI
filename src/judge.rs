@@ -74,10 +74,10 @@ impl Interval {
         let logs = base
             .iter()
             .zip(test)
-            .map(|(&b, &t)| Ok(((count(t)? + 1.0) / (count(b)? + 1.0)).ln()))
+            .map(|(&b, &t)| Ok(crate::math::ln((count(t)? + 1.0) / (count(b)? + 1.0))))
             .collect::<Result<Vec<f64>, JudgeError>>()?;
         let (mean, se) = mean_and_error(&logs)?;
-        let back = |x: f64| x.exp() - 1.0;
+        let back = |x: f64| crate::math::exp(x) - 1.0;
         Ok(Self {
             lo: back(mean - Z90 * se),
             mid: back(mean),

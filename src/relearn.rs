@@ -192,7 +192,7 @@ mod tests {
         let setup = Setup {
             config: Config::default(),
             seed: 3,
-            phase: 1_500,
+            phase: 2_500,
         };
         let plain = &mut Apprentice::new(Drives::default(), Rates::default(), 3);
         let memory = Memory::new(Rates::default(), Recall::all_entries());

@@ -153,7 +153,7 @@ fn features(last: Last, age: u64) -> Vec<f64> {
     let mut x = vec![0.0; FEATURES];
     x[last.index()] = 1.0;
     x[STATES + age_group(age)] = 1.0;
-    x[FEATURES - 1] = ((age.max(1) as f64).log2() / AGES as f64).min(1.0);
+    x[FEATURES - 1] = (crate::math::log2(age.max(1) as f64) / AGES as f64).min(1.0);
     x
 }
 

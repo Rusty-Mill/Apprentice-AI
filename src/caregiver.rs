@@ -335,7 +335,7 @@ pub fn mutual_information<const R: usize, const C: usize>(joint: &[[u32; C]; R])
                 continue;
             }
             let p = f64::from(c) / n;
-            bits += p * (p / (rows[i] / n * cols[j] / n)).log2();
+            bits += p * crate::math::log2(p / (rows[i] / n * cols[j] / n));
         }
     }
     bits.max(0.0)

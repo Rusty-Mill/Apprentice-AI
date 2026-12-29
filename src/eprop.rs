@@ -109,7 +109,7 @@ impl Eprop {
         let next: Vec<f64> = (0..self.units)
             .map(|j| {
                 let a = dot(&self.w[j], &pre);
-                self.alpha[j] * h[j] + (1.0 - self.alpha[j]) * a.tanh()
+                self.alpha[j] * h[j] + (1.0 - self.alpha[j]) * crate::math::tanh(a)
             })
             .collect();
         let y = self.read(&next);
@@ -136,9 +136,10 @@ impl Eprop {
         let drives: Vec<f64> = (0..self.units).map(|j| dot(&self.w[j], &pre)).collect();
         let mut next = vec![0.0; self.units];
         for (j, (a, traces)) in drives.iter().zip(&mut self.traces).enumerate() {
-            let slope = 1.0 - a.tanh().powi(2);
+            let t = crate::math::tanh(*a);
+            let slope = 1.0 - t * t;
             let (keep, take) = (self.alpha[j], 1.0 - self.alpha[j]);
-            next[j] = keep * self.h[j] + take * a.tanh();
+            next[j] = keep * self.h[j] + take * t;
             for (e, z) in traces.iter_mut().zip(&pre) {
                 trace(e, keep, take * slope * z);
             }

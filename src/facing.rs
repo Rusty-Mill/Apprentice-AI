@@ -1102,7 +1102,7 @@ fn pattern(rng: &mut Rng) -> Sense {
 /// Standard normal, by Box–Muller.
 fn gaussian(rng: &mut Rng) -> f64 {
     let u = 1.0 - rng.unit();
-    (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * rng.unit()).cos()
+    (-2.0 * crate::math::ln(u)).sqrt() * crate::math::cos(std::f64::consts::TAU * rng.unit())
 }
 
 fn shuffle<T>(items: &mut [T], rng: &mut Rng) {
