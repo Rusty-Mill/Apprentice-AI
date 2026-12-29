@@ -167,6 +167,11 @@ run's committed `carry.csv` by `carry --report docs/transfer/carry.csv`
 (same code and `judge` formulas, no life re-run). Apart from its first line
 and the added `sleeps` block, it is byte-identical to `results.txt`.
 
+Note (`D245` refresh): `results.txt` and `carry_raised.csv` preserve that
+original `ede5400` receipt unchanged; `carry.csv` and `results_derived.txt`
+now hold the refreshed post-`D245` 200-seed baseline reported below
+(`## Post-D245 baseline (spent 1–200)`).
+
 Upbringing, mean per world (bush worlds 1–4):
 
 | World | Sleeps | Meals |
@@ -257,3 +262,97 @@ stores interact is not checked here.
 - The main number and the settle band are open to re-pinning (Q30): meals in
   the first 1k separate E from N with a tight interval, and the settle step
   is noisier (±120).
+## Post-D245 baseline (spent 1–200)
+
+Refreshed on `main` after cross-OS `libm` float determinism (`D241`, #136),
+unified `Setting::mind` learner construction (`D244`, #137), and the
+store-wipe fixes (`D245`, #138: `Memory::forget_patterns` clears
+`kept`/`offered` and unconsolidated pattern samples, `Memory::forget_maps`
+preserves `kept`/`offered`, `Apprentice::forget_own_values` clears
+`pending`/`goal`/`heat`, and `Arm::Full` additionally calls
+`forget_completion()` and `forget_hippo()`). Today's default mind also has
+the post-`ede5400` default regions active (`Hippo` D195, `Completer` D206,
+`Dream` D216, `Warmth` D222).
+
+`carry.csv` is the refreshed per-seed data on spent seeds 1–200 (`D14`,
+`D118`), and `results_derived.txt` is the full report from
+`carry --report docs/transfer/carry.csv`. Reporting only, no verdict.
+
+Upbringing, mean per world (bush worlds 1–4):
+
+| World | Sleeps | Meals |
+|---|---|---|
+| 1 | 9.8 | 47.6 |
+| 2 | 6.3 | 58.4 |
+| 3 | 6.2 | 60.9 |
+| 4 | 6.2 | 62.1 |
+
+### Means in the unseen world (post-D245)
+
+| Measure | E | P | M | V | U | F | N |
+|---|---|---|---|---|---|---|---|
+| Meals, first 1k (main) | 63.8 | 64.0 | 63.9 | 61.5 | 50.2 | 48.3 | 48.1 |
+| Settle step | 491 | 738 | 538 | 649 | 790 | 999 | 944 |
+| Sleeps, first 1k | 5.71 | 5.58 | 5.62 | 7.12 | 8.49 | 9.49 | 9.57 |
+| Sleeps, whole world (derived) | 9.79 | 10.05 | 9.48 | 10.98 | 13.78 | 14.78 | 14.98 |
+| Meals, whole world | 437.8 | 437.7 | 438.4 | 436.5 | 418.0 | 417.1 | 416.8 |
+| First-sight surprise | 0.58 | 0.57 | 0.50 | 0.59 | 0.58 | 0.54 | 0.54 |
+| Sleeps per 1k, final | 0.76 | 0.78 | 0.69 | 0.75 | 0.90 | 0.79 | 0.81 |
+
+Settled: 200/200 in E, M, U and N; 199/200 in P, V and F. About 194 first
+sights per life.
+
+### Share lost, (X − E)/(N − E) (post-D245)
+
+Raw X − E with its 90% interval is in brackets.
+
+| Measure | P | M | V | U |
+|---|---|---|---|---|
+| Meals, first 1k | −2% (+0.24 [−0.34, +0.83]) | −1% (+0.10 [−0.51, +0.72]) | 15% (−2.33 [−2.92, −1.73]) | **87%** (−13.62 [−14.28, −12.97]) |
+| Settle step | **55%** (+248 [+119, +376]) | 10% (+48 [−50, +145]) | **35%** (+158 [+57, +259]) | **66%** (+300 [+204, +395]) |
+| Sleeps, first 1k | −3% (−0.14 [−0.42, +0.15]) | −2% (−0.09 [−0.40, +0.22]) | **36%** (+1.41 [+1.09, +1.72]) | **72%** (+2.78 [+2.42, +3.14]) |
+| Sleeps, whole world (derived) | 5% (+0.27 [−0.21, +0.74]) | −6% (−0.31 [−0.75, +0.13]) | 23% (+1.20 [+0.73, +1.66]) | **77%** (+3.98 [+2.11, +5.86]) |
+| Meals, whole world | 1% (−0.12 [−1.16, +0.92]) | −3% (+0.56 [−0.30, +1.42]) | 6% (−1.34 [−2.28, −0.41]) | **94%** (−19.79 [−23.27, −16.31]) |
+
+F loses 96–112% on every measure where transfer shows (99% on meals in the
+first 1k, 112% on settle step, 98% on sleeps in the first 1k, 96% on
+whole-world sleeps, and 98% on whole-world meals).
+
+### Read by the rules fixed above (post-D245, descriptive, not marks)
+
+**Experience transfers** on the same five measures. Each line gives E − N raw
+with its 90% interval:
+
+- meals in the first 1k: +15.69 [+14.97, +16.41]
+- settle step: −453 [−544, −362]
+- sleeps in the first 1k: −3.86 [−4.19, −3.53]
+- whole-world sleeps: −5.19 [−5.70, −4.68]
+- whole-world meals: +21.03 [+19.88, +22.18]
+
+It does not show on first-sight surprise (E is slightly *worse*, +0.04
+[+0.03, +0.04]) or on the final sleep level (−0.05 [−0.15, +0.05]).
+
+**The control holds on all five:** F − N contains 0 for meals in the first 1k
+(+0.20 [−0.13, +0.54]), the settle step (+55 [−49, +159]), sleeps in the
+first 1k (−0.09 [−0.28, +0.11]), whole-world sleeps (−0.20 [−0.55, +0.15]),
+and whole-world meals (+0.37 [−0.31, +1.05]). Resetting `completer` (`D206`)
+and `hippo` (`D195`) alongside P + M + V + U in `Arm::Full` (`D245`) closes
+the historical −0.45 [−0.82, −0.08] control miss on early meals.
+
+**Stores:**
+
+- **The mushroom (U) carries** every transferring measure: 87% of meals in
+  the first 1k, 66% of the settle step, 72% of sleeps in the first 1k, 77% of
+  whole-world sleeps, and 94% of whole-world meals.
+- **Patterns (P) carry the settle step (55%, +248 [+119, +376]):** once
+  `forget_patterns` clears `kept`/`offered` and unconsolidated pattern
+  samples (`D245`) so `net_replay` rehearsal (`D201`) cannot retrain the
+  wiped pattern net on upbringing samples during early sleeps, wiping
+  patterns delays settling by 248 steps while leaving early and whole-world
+  meals unchanged (−2% and 1%, both X − E intervals containing 0).
+- **Own values (V) contribute** to the settle step (35%) and sleeps in the
+  first 1k (36%), with smaller losses on whole-world sleeps (23%) and meals
+  in the first 1k (15%).
+- **Maps (M) are near-neutral** on today's default mind: every meal and sleep
+  share lies between −6% and +10% with X − E intervals containing 0, while
+  first-sight surprise drops by −0.08 [−0.08, −0.07] without carried maps.
