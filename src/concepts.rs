@@ -1,5 +1,5 @@
 //! Concepts: inspectable categories over the physics network's hidden
-//! activity (card #1187, D217-D220, D246). Read-only: a concept layer
+//! activity (card #1187, D217-D220, D246, D248). Read-only: a concept layer
 //! *watches* a life; nothing it learns reaches behaviour.
 //!
 //! A concept is a prototype of hidden activity: a centroid, a win count and
@@ -39,14 +39,14 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Settings chosen on spent seeds 101-110 (D220).
+    /// Settings chosen on spent seeds 101-110 (D220, updated to cap 80 in D248).
     pub const PINNED: Self = Self {
         recruit: 2.0,
-        cap: 40,
+        cap: 80,
     };
 }
 
-/// One run's settings and phase lengths, shared by every seed (D246).
+/// One run's settings and phase lengths, shared by every seed (D246, D248).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Life {
     pub settings: Settings,
@@ -55,7 +55,7 @@ pub struct Life {
 }
 
 impl Life {
-    /// The frozen candidate for card #1187 (D217-D220, D246).
+    /// The frozen candidate for card #1187 (D217-D220, D246, D248).
     pub const PINNED: Self = Self {
         settings: Settings::PINNED,
         first: FIRST_STEPS,
@@ -704,6 +704,13 @@ mod tests {
 
     #[test]
     fn evaluate_matches_snapshot_and_verifies_bit_identity() {
+        assert_eq!(
+            Settings::PINNED,
+            Settings {
+                recruit: 2.0,
+                cap: 80,
+            }
+        );
         let run = Life {
             settings: Settings::PINNED,
             first: 120,

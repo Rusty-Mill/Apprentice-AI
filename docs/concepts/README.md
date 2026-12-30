@@ -1,4 +1,4 @@
-# Concept layer (card #1187, D217–D220, D246)
+# Concept layer (card #1187, D217–D220, D246, D248)
 
 Inspectable categories over the physics network's hidden activity. **Read-only**:
 a watcher learns concepts from the net's hidden layer; nothing reaches behaviour.
@@ -21,7 +21,7 @@ the `Ledger` gets the view only to score offline (D16).
 ## Run
 Single-seed export (for the growth dashboard, #446; wiring is a later change):
 ```sh
-cargo run --release --bin concepts -- --seed 101 [--recruit 2] [--cap 40]
+cargo run --release --bin concepts -- --seed 101 [--recruit 2] [--cap 80]
 ```
 writes `runs/concepts/concepts.json` (snapshot every 25 steps: per concept id,
 name, wins, share, birth, last win, top-3 driving hidden units, majority truth,
@@ -34,12 +34,13 @@ cargo run --release --bin concepts -- --from 101 --seeds 10 --out DIR    # tunin
 cargo run --release --bin concepts -- --merge DIR --from F --seeds 200   # fail-closed shard merge
 ```
 
-## Marks (pinned before any judged run, D13, D103, D219–D220, D246)
-Frozen candidate (`concepts::Life::PINNED`): `Settings { recruit: 2.0, cap: 40 }`,
-`first = 3,000`, `new = 1,000`, `SETTLE = 50`. Offline truth tables at end of life
-(`step = 4,000`): *centre* (kind of the square stood on) and *view* (commonest
-non-empty kind in the 3×3 view, or none). Every mark maps to a mutually exclusive,
-exhaustive `Met` / `Unclear` / `Missed` verdict (90% intervals, D12, D103):
+## Marks (pinned before any judged run, D13, D103, D219–D220, D246, D248)
+Frozen candidate (`concepts::Life::PINNED`): `Settings { recruit: 2.0, cap: 80 }`
+(updated from `cap: 40` before any fresh-seed allocation, `D248`), `first = 3,000`,
+`new = 1,000`, `SETTLE = 50`. Offline truth tables at end of life (`step = 4,000`):
+*centre* (kind of the square stood on) and *view* (commonest non-empty kind in the
+3×3 view, or none). Every mark maps to a mutually exclusive, exhaustive
+`Met` / `Unclear` / `Missed` verdict (90% intervals, D12, D103):
 
 1. **M1 purity (`M1 = worst(M1a, M1b)`):**
    - **M1a view-purity lift (`>= +0.05`):** per seed, raw proportion lift
@@ -75,35 +76,69 @@ judging block):**
 4. `M1 == Met`, `M2 == Met`, and `M3 == Met` → **Met** (`passes purity, stability and bit-identity; stays read-only and off by default, D1, D218`).
 
 ## Tuning on spent seeds 101–110 (disclosed; no verdict)
-`recruit` 0.5 / 2 / 8 at cap 40. Chosen: **2, 40** (largest view-purity lift
-without hitting the cap everywhere at 0.5). At recruit 8 the lift was +0.03.
 
-Smoke (`--from 101 --seeds 2`) and 10-seed tuning preview (`--from 101 --seeds 10`,
-spent seeds only, no verdict, `D14`, `D246`, committed after pinning the `D103`
-bars above):
+Initial `recruit` sweep at `cap = 40` (`D220`) picked `(2.0, 40)`. Before any
+fresh 200-seed judging block was allocated (`BLOCKS = &[]`, `Q88`), diagnosing
+the `7/10` `Food`-majority seed share at `(2.0, 40)` on spent `101–110` showed two
+compounding bottlenecks:
+
+1. **Early `cap = 40` ceiling saturation (`steps 155–577` of `4,000`):** because
+   `Concepts::win` never merges or deletes and stops recruiting at `cap`, `cap = 40`
+   filled in the first 4%–14% of life while the physics net's hidden units were
+   still in early transient movement (`seed 104: step 280`, `seed 109: step 155`,
+   `seed 110: step 354`). On seed `104`, all `86/86` `Food`-dominant steps occurred
+   *after* `cap_at = 280` (`0` before); on seed `110`, `67/79` occurred after
+   `cap_at = 354`; on seed `109`, `12/12` occurred after `cap_at = 155`.
+2. **`RandomAgent` + `dominant(view)` crowding and tie-breaking:** border/interior
+   walls and hazards outnumber the `5` single-tile food items for a non-seeking
+   `RandomAgent`, and `Iterator::max_by_key` breaks 1-vs-1 `Food` (`2`) vs `Hazard`
+   (`3`) ties in favour of `Hazard` (leaving only `12/4,000` `Food`-dominant steps
+   on seed `109`).
+
+Full 9-row `recruit × cap` grid on spent seeds `101–110` (`first = 3,000`,
+`new = 1,000`, all `M3` bit-identity `10/10`, disclosed per `D13`, `D248`):
+
+| `recruit` | `cap` | `M1a` view-purity lift `[90%]` | `M1b` `Food` & `Wall` seeds | `M2` centre stability `[90%]` | View-anchor stability | Mean units (`Food` / `Wall` / `Haz` / `None`) |
+|--:|--:|---|---|---|---|---|
+| `0.5` | `40` | `+0.134 [+0.082, +0.185]` | `8/10` (`+0.800 [+0.541, +0.931]`) | `+0.964 [+0.947, +0.981]` | `0.706` | `6.3 / 24.2 / 6.1 / 3.4` |
+| `2.0` | `40` | `+0.172 [+0.116, +0.229]` | `7/10` (`+0.700 [+0.442, +0.873]`) | `+0.971 [+0.959, +0.983]` | `0.751` | `4.3 / 23.7 / 8.5 / 3.5` |
+| `8.0` | `40` | `+0.074 [+0.018, +0.131]` | `1/10` (`+0.100 [+0.023, +0.348]`) | `+0.971 [+0.962, +0.980]` | `0.656` | `0.1 / 7.8 / 0.9 / 0.5` |
+| `0.5` | `80` | `+0.180 [+0.129, +0.230]` | `8/10` (`+0.800 [+0.541, +0.931]`) | `+0.964 [+0.948, +0.981]` | `0.733` | `9.7 / 49.2 / 14.5 / 6.6` |
+| `2.0` | `60` | `+0.204 [+0.151, +0.256]` | `9/10` (`+0.900 [+0.652, +0.977]`) | `+0.969 [+0.952, +0.986]` | `0.783` | `6.1 / 36.9 / 11.9 / 5.1` |
+| **`2.0`** | **`80`** | **`+0.232 [+0.179, +0.284]`** | **`9/10` (`+0.900 [+0.652, +0.977]`)** | **`+0.978 [+0.968, +0.988]`** | **`0.812`** | **`8.7 / 47.5 / 17.7 / 6.1`** |
+| `2.0` | `120` | `+0.260 [+0.202, +0.317]` | `10/10` (`+1.000 [+0.787, +1.000]`) | `+0.982 [+0.974, +0.991]` | `0.861` | `12.7 / 72.2 / 28.2 / 6.9` |
+| `2.0` | `160` | `+0.273 [+0.215, +0.331]` | `9/10` (`+0.900 [+0.652, +0.977]`) | `+0.990 [+0.984, +0.996]` | `0.917` | `17.2 / 95.5 / 39.4 / 7.9` |
+| `8.0` | `80` | `+0.074 [+0.018, +0.131]` | `1/10` (`+0.100 [+0.023, +0.348]`) | `+0.971 [+0.962, +0.980]` | `0.656` | `0.1 / 7.8 / 0.9 / 0.5` |
+
+Chosen (`D248`): **`recruit = 2.0, cap = 80`** (`Settings::PINNED` / `Life::PINNED`),
+lifting `M1b` from `7/10` → `9/10` (`M1a` `+0.172` → `+0.232`, `M2` `0.971` → `0.978`,
+view-anchor stability `0.751` → `0.812`) without over-fragmenting into >100 units.
+
+10-seed tuning preview for `Life::PINNED` (`--from 101 --seeds 10`, spent seeds
+only, no verdict, `D14`, `D246`, `D248`):
 
 ```
-Life { settings: Settings { recruit: 2.0, cap: 40 }, first: 3000, new: 1000 }, seeds Some(101)..=Some(110)
+Life { settings: Settings { recruit: 2.0, cap: 80 }, first: 3000, new: 1000 }, seeds Some(101)..=Some(110)
  seed  units  viewP  baseV   lift  centP  baseC  stabC  stab1  stab2  food wall  haz none  id
-  101     40  0.776  0.647  +0.129  0.970  0.968  0.959  0.990  0.902     6   24    5    5  ok
-  102     40  0.728  0.582  +0.146  0.981  0.979  0.981  0.973  0.998     8   23    5    4  ok
-  103     40  0.821  0.446  +0.375  0.984  0.984  0.985  0.995  0.965     3   26    2    9  ok
-  104     40  0.850  0.503  +0.347  0.957  0.940  0.950  0.976  0.900     0   18   21    1  ok
-  105     40  0.885  0.683  +0.202  0.997  0.981  0.998  0.999  0.998    10   19    7    4  ok
-  106     40  0.697  0.563  +0.134  0.963  0.949  0.966  0.960  0.980     5   22   12    1  ok
-  107     40  0.867  0.846  +0.021  0.984  0.980  0.986  0.994  0.967     7   31    2    0  ok
-  108     40  0.794  0.680  +0.114  0.991  0.985  0.992  0.994  0.986     4   20    8    8  ok
-  109     40  0.911  0.790  +0.121  0.974  0.974  0.971  0.993  0.925     0   31    9    0  ok
-  110     40  0.773  0.641  +0.132  0.942  0.940  0.922  0.951  0.867     0   23   14    3  ok
+  101     80  0.868  0.647  +0.221  0.983  0.968  0.977  0.998  0.922     7   46   19    8  ok
+  102     80  0.830  0.582  +0.248  0.992  0.979  0.996  0.994  0.998    11   47   14    8  ok
+  103     80  0.839  0.446  +0.393  0.988  0.984  0.984  0.998  0.960    11   41   11   17  ok
+  104     80  0.885  0.503  +0.382  0.948  0.940  0.937  0.974  0.891     3   38   38    1  ok
+  105     80  0.909  0.683  +0.226  0.992  0.981  0.999  1.000  0.997    18   48    9    5  ok
+  106     80  0.796  0.563  +0.233  0.980  0.949  0.976  0.969  0.984     9   47   20    4  ok
+  107     80  0.900  0.846  +0.054  0.984  0.980  0.990  1.000  0.963    20   54    3    3  ok
+  108     80  0.888  0.680  +0.208  0.993  0.985  0.993  0.996  0.988     7   47   16   10  ok
+  109     80  0.913  0.790  +0.123  0.978  0.974  0.966  0.989  0.936     0   62   18    0  ok
+  110     80  0.869  0.641  +0.228  0.967  0.940  0.961  0.992  0.910     1   45   29    5  ok
 marks (preview, not a verdict):
-  M1a view-purity lift >= 0.05:      +0.172 [+0.116, +0.229] -> met
-  M1b food & wall concepts >= 0.80:  7/10 pass, share +0.700 [+0.442, +0.873] -> unclear
+  M1a view-purity lift >= 0.05:      +0.232 [+0.179, +0.284] -> met
+  M1b food & wall concepts >= 0.80:  9/10 pass, share +0.900 [+0.652, +0.977] -> unclear
   M1  purity combined (worst):       unclear
-  M2  centre stability >= 0.90:      +0.971 [+0.959, +0.983] -> met
+  M2  centre stability >= 0.90:      +0.978 [+0.968, +0.988] -> met
   M3  watched bit-identical (D30):   10/10 -> met
-reported (not scored): view purity 0.810 vs base 0.638; centre purity 0.974 vs base 0.968
-reported stability: centre w1 0.983 w2 0.949; view-anchor overall 0.751 (w1 0.834 w2 0.579)
-reported view-majority concepts (mean units / seeds>=1): Food 4.3 (7/10), Wall 23.7 (10/10), Hazard 8.5 (10/10), Empty 3.5 (8/10)
+reported (not scored): view purity 0.870 vs base 0.638; centre purity 0.980 vs base 0.968
+reported stability: centre w1 0.991 w2 0.955; view-anchor overall 0.812 (w1 0.922 w2 0.627)
+reported view-majority concepts (mean units / seeds>=1): Food 8.7 (9/10), Wall 47.5 (10/10), Hazard 17.7 (10/10), Empty 6.1 (9/10)
 reading: none (not a whole judging block)
 ```
 
@@ -111,4 +146,5 @@ reading: none (not a whole judging block)
 Judging on a fresh 200-seed block (requires Nano's direct word, Q88, D14, D189;
 `.github/judge/run.sh` and `report.sh` stay parked fail-closed per D243 until a
 block is allocated); dashboard wiring (#446); attaching concepts to `Apprentice`
-for the word layer (#1191); clone belief as an extra input (Q88).
+for the word layer (#1191, designed in `docs/words/README.md`, D249); clone belief
+as an extra input (Q88).
