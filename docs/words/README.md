@@ -1,4 +1,4 @@
-# Word layer: two-way `Word ↔ Concept` slow links (card #1191, D249, D252)
+# Word layer: two-way `Word ↔ Concept` slow links (card #1191, D249, D252, D253)
 
 Two-way slow associative links between discrete `Word(u8)` nodes and `Concepts`
 units (`#1187`, `D217`–`D220`, `D248`). **Read-only and off by default** (`D1`,
@@ -54,7 +54,7 @@ require words whose meaning lives in **learned two-way weights to concept units*
    - Optional `decay in (0.0, 1.0)` (`D47` local trace shape for 1–k step offsets
      in `#1193`/`#1735`): `trace[c] *= decay`, `trace[id] = 1.0`, entries `< 0.05`
      zeroed, `a_c = trace[c] / sum_k trace[k]`.
-3. **Pre-gated two-way slow delta updates (`Settings { rate, decay }`):**
+3. **Pre-gated two-way slow delta updates (`Settings { rate, decay, contrast }`):**
    - **Silent step (`heard == None`):** only `trace` updates; **no weights move**.
    - **Spoken step (`heard == Some(Word(w))`):**
      - Comprehension (`Word -> Concept`, row `w` only):
@@ -63,12 +63,31 @@ require words whose meaning lives in **learned two-way weights to concept units*
        `c2w[c][w'] += (rate * a_c) * (1_{w' == w} − c2w[c][w'])` for `c` with
        `a_c > 0.0` and `w' in 0..256` (pre-gating by `a_c` stops high-base-rate
        `Wall`/`Empty` steps from erasing `Food` concepts' `c2w` rows).
+4. **Per-word incoming dendritic column-sum contrast on `c2w` production (`D253`):**
+   - Comprehension rows `w2c[w][c]` estimate `P(c | w)` and are naturally
+     invariant to word utterance frequency (`Food` comprehension `0.771` even at
+     `~2–3%` `Food` steps), whereas raw `c2w[c][w]` estimates `P(w | c) ∝ P(c | w)
+     · P(w)` and lets a `~15–30×` `Wall` utterance prior dominate mixed concepts
+     (`Food` production `0.000` at `contrast = 0.0`).
+   - Post-synaptic word unit `w` normalizes incoming production drive `raw`
+     (`c2w[c][w]` for a winning concept, or `sum_c a_c * c2w[c][w]` for an
+     activity slice) by its own incoming dendritic column sum
+     `col_sum(w) = sum_{c' = 0}^{n_concepts - 1} c2w[c'][w]`:
+     - `contrast == 0.0`: `raw` (bit-for-bit identical to `D252`);
+     - `contrast > 0.0` and `raw <= 0.0`: `0.0`;
+     - `contrast == 1.0`: `raw / col_sum(w)`;
+     - `contrast != 1.0`: `raw / math::powf(col_sum(w), contrast)` (`src/math.rs`
+       pure-Rust `libm`, `D241`).
+   - Strictly local (`D2`, `D33`, `QA.md § Learners` — post-synaptic dual of
+     per-row outgoing sum normalization in `src/clones.rs`), adds **zero extra
+     state vectors** to `Words`, and preserves all four `D147` grounding checks
+     bit-for-bit (`M4 = 10/10`, `M5 = 10/10`).
 
 ## Run
 
 Single-seed export:
 ```sh
-cargo run --release --bin words -- --seed 101 [--rate R] [--decay D] [--out DIR]
+cargo run --release --bin words -- --seed 101 [--rate R] [--decay D] [--contrast G] [--out DIR]
 ```
 writes `runs/words/words.json` (per-word learned concept links and World 2 probe
 scores) and prints a summary table.
@@ -162,11 +181,10 @@ mean(frozen_lift))`, ties broken toward slower `rate` and `decay = 0.0`, `D252`)
 | `0.2` | `0.0` | +0.777 [+0.726, +0.829] -> unclear | +0.266 [+0.201, +0.331] -> met | +0.494 [+0.444, +0.544] -> missed | +0.202 [+0.166, +0.237] -> unclear | +0.088 [+0.032, +0.143] -> unclear | `+0.088` | `10/10` / `10/10` |
 | `0.02` | `0.5` | +0.766 [+0.718, +0.814] -> unclear | +0.241 [+0.186, +0.295] -> met | +0.464 [+0.433, +0.494] -> missed | +0.184 [+0.138, +0.231] -> unclear | +0.077 [+0.019, +0.135] -> unclear | `+0.077` | `10/10` / `10/10` |
 
-Chosen (`D252`): **`Settings::PINNED = Settings { rate: 0.02, decay: 0.0 }`**
-(`min` lift `+0.095`, `M4` grounding `10/10`, `M5` bit-identity `10/10`).
-
-10-seed tuning preview for `Life::PINNED` (`--from 101 --seeds 10`, spent seeds
-only, no verdict, `D14`, `D252`):
+Initial `D252` pick at `contrast = 0.0`: `Settings { rate: 0.02, decay: 0.0, contrast: 0.0 }`
+(`min` lift `+0.095`, `M4` `10/10`, `M5` `10/10`, but `Food` production `0.000`
+and `M2a` `0.464 [+0.433, +0.494] -> missed` because ~15–30× higher `Wall`
+utterance frequency dominated mixed concepts' `c2w` rows):
 
 ```
 Life { concepts: Settings { recruit: 2.0, cap: 80 }, words: Settings { rate: 0.02, decay: 0.0 }, first: 3000, new: 1000 }, seeds Some(101)..=Some(110)
@@ -193,6 +211,95 @@ marks (preview, not a verdict):
   M5  watched bit-identical (D30):       10/10 -> met
 reported (not scored): random comp 0.522, random prod 0.272; frozen comp 0.631 vs random 0.535; prequential W2 comp 0.781 prod 0.470
 reported by kind: Food comp 0.771 prod 0.000; Wall comp 0.725 prod 0.862
+reading: none (not a whole judging block)
+```
+
+### Local `c2w` base-rate contrast comparison on spent seeds 101–110 (`D253`)
+
+Before allocating any fresh 200-seed judging block (`D13`, `D14`, `D248`
+precedent), four local post-synaptic / homeostatic `c2w` base-rate contrast
+mechanisms were compared across 29 rows on spent seeds `101–110` (`decay = 0.0`,
+`concepts::Settings::PINNED` `recruit = 2.0, cap = 80`; all `D252` pinned bars
+unchanged):
+
+- **`ColSum` (chosen, zero extra state):** `c2w[c][w] / (sum_{c'} c2w[c'][w])^g`
+  (incoming dendritic column sum on word unit `w`).
+- **`MeanFire` (+256-float state):** `c2w[c][w] / mean_fire[w]^g` (`1/n` online
+  running-mean spoken share per word).
+- **`FiringTrace` (+256-float state):** `c2w[c][w] / base[w]^g` (fast EMA trace
+  `base[w] += rate * (1_{w'=w} − base[w])`; 20–50 step window over-weights recent
+  corridors and collapses `Empty` production to `0.17–0.20`).
+- **`HomeoDecay` (+256-float state):** plasticity-time depression scaled by
+  `base[w']^g` (`Food` production remained `0.000–0.029`).
+
+Full 29-row disclosed comparison on spent seeds `101–110` (preview, no verdict):
+
+```
+Plain rate=0.02            | M1a 0.785[0.726] M1b +0.263[+0.192] | M2a 0.464[0.433,0.494]->missed  M2b +0.191[+0.143]->unclear | M3 +0.095 (frozP +0.149) | FoodP 0.000 WallP 0.862 HazP 0.433 EmpP 0.512 | M4 10/10 M5 10/10
+Plain rate=0.05            | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.490[0.446,0.533]->missed  M2b +0.212[+0.168]->unclear | M3 +0.094 (frozP +0.149) | FoodP 0.018 WallP 0.848 HazP 0.490 EmpP 0.528 | M4 10/10 M5 10/10
+ColSum g=0.50 r=0.02       | M1a 0.785[0.726] M1b +0.263[+0.192] | M2a 0.542[0.508,0.577]->unclear M2b +0.252[+0.211]->met     | M3 +0.095 (frozP +0.180) | FoodP 0.142 WallP 0.762 HazP 0.504 EmpP 0.719 | M4 10/10 M5 10/10
+ColSum g=0.75 r=0.02       | M1a 0.785[0.726] M1b +0.263[+0.192] | M2a 0.566[0.522,0.609]->unclear M2b +0.259[+0.225]->met     | M3 +0.095 (frozP +0.206) | FoodP 0.301 WallP 0.700 HazP 0.516 EmpP 0.700 | M4 10/10 M5 10/10
+ColSum g=1.00 r=0.02       | M1a 0.785[0.726] M1b +0.263[+0.192] | M2a 0.566[0.511,0.621]->unclear M2b +0.252[+0.202]->met     | M3 +0.095 (frozP +0.198) | FoodP 0.389 WallP 0.639 HazP 0.517 EmpP 0.671 | M4 10/10 M5 10/10
+ColSum g=0.50 r=0.05       | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.532[0.495,0.569]->unclear M2b +0.226[+0.190]->unclear | M3 +0.094 (frozP +0.179) | FoodP 0.099 WallP 0.783 HazP 0.514 EmpP 0.682 | M4 10/10 M5 10/10
+ColSum g=0.75 r=0.05       | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.558[0.515,0.601]->unclear M2b +0.252[+0.218]->met     | M3 +0.094 (frozP +0.190) | FoodP 0.240 WallP 0.724 HazP 0.530 EmpP 0.690 | M4 10/10 M5 10/10
+ColSum g=1.00 r=0.05       | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.597[0.530,0.665]->unclear M2b +0.301[+0.250]->met     | M3 +0.094 (frozP +0.187) | FoodP 0.373 WallP 0.663 HazP 0.507 EmpP 0.783 | M4 10/10 M5 10/10
+ColSum g=1.15 r=0.05       | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.596[0.528,0.665]->unclear M2b +0.308[+0.254]->met     | M3 +0.094 (frozP +0.199) | FoodP 0.423 WallP 0.634 HazP 0.501 EmpP 0.767 | M4 10/10 M5 10/10
+ColSum g=1.25 r=0.05       | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.594[0.525,0.664]->unclear M2b +0.305[+0.251]->met     | M3 +0.094 (frozP +0.202) | FoodP 0.425 WallP 0.624 HazP 0.501 EmpP 0.767 | M4 10/10 M5 10/10
+MeanFire g=0.50 r=0.02     | M1a 0.785[0.726] M1b +0.263[+0.192] | M2a 0.553[0.511,0.596]->unclear M2b +0.252[+0.217]->met     | M3 +0.095 (frozP +0.180) | FoodP 0.161 WallP 0.763 HazP 0.540 EmpP 0.687 | M4 10/10 M5 10/10
+MeanFire g=0.75 r=0.02     | M1a 0.785[0.726] M1b +0.263[+0.192] | M2a 0.568[0.515,0.622]->unclear M2b +0.268[+0.227]->met     | M3 +0.095 (frozP +0.208) | FoodP 0.299 WallP 0.707 HazP 0.553 EmpP 0.653 | M4 10/10 M5 10/10
+MeanFire g=1.00 r=0.02     | M1a 0.785[0.726] M1b +0.263[+0.192] | M2a 0.576[0.513,0.639]->unclear M2b +0.264[+0.212]->met     | M3 +0.095 (frozP +0.206) | FoodP 0.453 WallP 0.620 HazP 0.538 EmpP 0.633 | M4 10/10 M5 10/10
+MeanFire g=0.50 r=0.05     | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.530[0.477,0.582]->unclear M2b +0.223[+0.180]->unclear | M3 +0.094 (frozP +0.180) | FoodP 0.127 WallP 0.779 HazP 0.590 EmpP 0.541 | M4 10/10 M5 10/10
+MeanFire g=0.75 r=0.05     | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.575[0.506,0.644]->unclear M2b +0.274[+0.227]->met     | M3 +0.094 (frozP +0.197) | FoodP 0.277 WallP 0.733 HazP 0.606 EmpP 0.593 | M4 10/10 M5 10/10
+MeanFire g=1.00 r=0.05     | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.585[0.517,0.653]->unclear M2b +0.292[+0.242]->met     | M3 +0.094 (frozP +0.184) | FoodP 0.440 WallP 0.648 HazP 0.565 EmpP 0.614 | M4 10/10 M5 10/10
+MeanFire g=0.75 r=0.10     | M1a 0.786[0.734] M1b +0.275[+0.211] | M2a 0.541[0.474,0.607]->unclear M2b +0.229[+0.191]->unclear | M3 +0.089 (frozP +0.190) | FoodP 0.240 WallP 0.754 HazP 0.638 EmpP 0.427 | M4 10/10 M5 10/10
+MeanFire g=1.00 r=0.10     | M1a 0.786[0.734] M1b +0.275[+0.211] | M2a 0.563[0.486,0.639]->unclear M2b +0.270[+0.226]->met     | M3 +0.089 (frozP +0.194) | FoodP 0.298 WallP 0.699 HazP 0.620 EmpP 0.529 | M4 10/10 M5 10/10
+ColAndFire g=1.00 r=0.05   | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.600[0.531,0.668]->unclear M2b +0.299[+0.247]->met     | M3 +0.094 (frozP +0.187) | FoodP 0.404 WallP 0.670 HazP 0.553 EmpP 0.702 | M4 10/10 M5 10/10
+ColSum g=1.00 r=0.10       | M1a 0.786[0.734] M1b +0.275[+0.211] | M2a 0.574[0.524,0.624]->unclear M2b +0.271[+0.225]->met     | M3 +0.089 (frozP +0.201) | FoodP 0.250 WallP 0.708 HazP 0.498 EmpP 0.789 | M4 10/10 M5 10/10
+FiringTrace g=0.50 r=0.02  | M1a 0.785[0.726] M1b +0.263[+0.192] | M2a 0.489[0.446,0.533]->missed  M2b +0.256[+0.194]->unclear | M3 +0.095 (frozP +0.139) | FoodP 0.677 WallP 0.642 HazP 0.462 EmpP 0.175 | M4 10/10 M5 10/10
+FiringTrace g=0.75 r=0.02  | M1a 0.785[0.726] M1b +0.263[+0.192] | M2a 0.491[0.435,0.547]->missed  M2b +0.273[+0.210]->met     | M3 +0.095 (frozP +0.134) | FoodP 0.756 WallP 0.587 HazP 0.456 EmpP 0.171 | M4 10/10 M5 10/10
+FiringTrace g=1.00 r=0.02  | M1a 0.785[0.726] M1b +0.263[+0.192] | M2a 0.469[0.403,0.535]->missed  M2b +0.245[+0.167]->unclear | M3 +0.095 (frozP +0.122) | FoodP 0.772 WallP 0.530 HazP 0.381 EmpP 0.204 | M4 10/10 M5 10/10
+FiringTrace g=0.50 r=0.05  | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.500[0.449,0.551]->unclear M2b +0.261[+0.193]->unclear | M3 +0.094 (frozP +0.106) | FoodP 0.784 WallP 0.591 HazP 0.456 EmpP 0.177 | M4 10/10 M5 10/10
+FiringTrace g=0.75 r=0.05  | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.479[0.418,0.539]->missed  M2b +0.256[+0.186]->unclear | M3 +0.094 (frozP +0.105) | FoodP 0.847 WallP 0.553 HazP 0.344 EmpP 0.187 | M4 10/10 M5 10/10
+FiringTrace g=1.00 r=0.05  | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.466[0.400,0.531]->missed  M2b +0.225[+0.147]->unclear | M3 +0.094 (frozP +0.094) | FoodP 0.847 WallP 0.499 HazP 0.345 EmpP 0.187 | M4 10/10 M5 10/10
+HomeoDecay g=0.50 r=0.05   | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.508[0.471,0.545]->missed  M2b +0.228[+0.188]->unclear | M3 +0.094 (frozP +0.166) | FoodP 0.018 WallP 0.822 HazP 0.503 EmpP 0.623 | M4 10/10 M5 10/10
+HomeoDecay g=1.00 r=0.05   | M1a 0.782[0.723] M1b +0.269[+0.198] | M2a 0.506[0.470,0.543]->missed  M2b +0.228[+0.189]->unclear | M3 +0.094 (frozP +0.164) | FoodP 0.000 WallP 0.804 HazP 0.494 EmpP 0.665 | M4 10/10 M5 10/10
+HomeoDecay g=1.00 r=0.10   | M1a 0.786[0.734] M1b +0.275[+0.211] | M2a 0.512[0.471,0.552]->unclear M2b +0.219[+0.171]->unclear | M3 +0.089 (frozP +0.166) | FoodP 0.029 WallP 0.811 HazP 0.517 EmpP 0.626 | M4 10/10 M5 10/10
+```
+
+Updated pre-judging pick (`D253`): **`Settings::PINNED = Settings { rate: 0.05,
+decay: 0.0, contrast: 1.0 }`** (parameter-free exact `raw / col_sum(w)` contrast,
+zero extra state on `Words`, lifting `Food` production `0.000 -> 0.373`, `M2a`
+`0.464 -> 0.597 [0.530, 0.665]`, and `M2b` `+0.191 -> +0.301 [+0.250, +0.352] -> met`,
+with `M4` `10/10` and `M5` `10/10`).
+
+10-seed tuning preview for updated `Life::PINNED` (`--from 101 --seeds 10`, spent
+seeds only, no verdict, `D14`, `D253`):
+
+```
+Life { concepts: Settings { recruit: 2.0, cap: 80 }, words: Settings { rate: 0.05, decay: 0.0, contrast: 1.0 }, first: 3000, new: 1000 }, seeds Some(101)..=Some(110)
+ seed  units  compH  compR   liftC  prodH  prodR   liftP  frozH  frozR  foodC  foodP  gnd  id
+  101     80  0.866  0.547  +0.318  0.649  0.232  +0.417  0.713  0.526  0.825  0.900   ok  ok
+  102     80  0.732  0.496  +0.236  0.533  0.243  +0.289  0.662  0.475  0.864  0.273   ok  ok
+  103     80  0.559  0.516  +0.043  0.415  0.303  +0.113  0.600  0.472  0.563  0.260   ok  ok
+  104     80  0.848  0.491  +0.357  0.634  0.268  +0.366  0.699  0.557  0.840  0.358   ok  ok
+  105     80  0.895  0.458  +0.437  0.897  0.532  +0.365  0.486  0.594    -      -     ok  ok
+  106     80  0.768  0.454  +0.314  0.543  0.283  +0.259  0.642  0.487  0.669  0.041   ok  ok
+  107     80  0.766  0.511  +0.255  0.511  0.260  +0.250  0.681  0.508  0.750  0.000   ok  ok
+  108     80  0.636  0.555  +0.081  0.553  0.207  +0.346  0.568  0.641  0.842  0.526   ok  ok
+  109     80  0.841  0.643  +0.198  0.555  0.357  +0.198  0.582  0.516  0.833  0.333   ok  ok
+  110     80  0.907  0.456  +0.451  0.686  0.280  +0.406  0.687  0.601  0.917  0.667   ok  ok
+marks (preview, not a verdict):
+  M1a comprehension >= 0.75:             +0.782 [+0.723, +0.841] -> unclear
+  M1b comp lift vs random >= 0.15:       +0.269 [+0.198, +0.340] -> met
+  M1  comprehension combined (worst):    unclear
+  M2a production >= 0.55:                +0.597 [+0.530, +0.665] -> unclear
+  M2b prod lift vs random >= 0.20:       +0.301 [+0.250, +0.352] -> met
+  M2  production combined (worst):       unclear
+  M3  W1->W2 frozen comp lift >= 0.10:   +0.094 [+0.039, +0.150] -> unclear
+  M4  D147 grounding checks (4/4):       10/10 -> met
+  M5  watched bit-identical (D30):       10/10 -> met
+reported (not scored): random comp 0.513, random prod 0.296; frozen comp 0.632 vs random 0.538; prequential W2 comp 0.781 prod 0.543
+reported by kind: Food comp 0.789 prod 0.373; Wall comp 0.729 prod 0.663
 reading: none (not a whole judging block)
 ```
 
