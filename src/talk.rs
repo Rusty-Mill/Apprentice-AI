@@ -1362,9 +1362,8 @@ impl TalkSession {
     fn record_link_deltas(&mut self, before: &(Vec<Vec<u64>>, Vec<[u64; WORDS]>)) {
         let n_c = self.words.concepts_len();
         let mut w2c_diff = Vec::new();
-        for wi in 0..WORDS {
+        for (wi, old_row) in before.0.iter().enumerate().take(WORDS) {
             let row = self.words.w2c_row(Word(wi as u8));
-            let old_row = &before.0[wi];
             for (ci, &val) in row.iter().enumerate() {
                 let old_bits = old_row.get(ci).copied().unwrap_or(0);
                 if val.to_bits() != old_bits {
