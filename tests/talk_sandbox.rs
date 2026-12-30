@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use apprentice::dials::Dials;
 use apprentice::e1::{Life as E1Life, inspect_with_translators};
+use apprentice::e3::{Life as E3Life, inspect_with_translators as inspect_e3_with_translators};
 use apprentice::talk::{
     DEADLINE, LivePerson, LocalLlmTranslator, TalkSession, TranslateError, WordTable, translate_in,
     translate_out,
@@ -125,4 +126,29 @@ fn e1_d239_two_subprocess_llm_swap_and_zero_all_leak_hold() {
     );
     assert!(report.row.swapped_leak_ok, "swapped zero_all leak failed");
     assert!(report.row.grounded, "D147 grounding failed");
+}
+
+#[test]
+fn e3_d239_two_subprocess_llm_swap_and_zero_all_leak_hold() {
+    let llm_a = LocalLlmTranslator::launch(&stub_cmd("good"), DEADLINE).expect("launch A");
+    let llm_b = LocalLlmTranslator::launch(&stub_cmd("alt"), DEADLINE).expect("launch B");
+    let life = E3Life {
+        first: 900,
+        new: 450,
+        ..E3Life::PINNED
+    };
+    let report =
+        inspect_e3_with_translators(101, life, &llm_a, &llm_b).expect("subprocess swap E3");
+    assert!(
+        report.row.probe_count > 0,
+        "expected eligible out-of-view remembered-food snapshots on seed 101"
+    );
+    assert!(
+        report.row.steps_swapped < report.row.steps_random,
+        "expected subprocess-swapped E3 steps ({}) < random steps ({})",
+        report.row.steps_swapped,
+        report.row.steps_random
+    );
+    assert!(report.row.swapped_leak_ok, "swapped zero_all leak failed");
+    assert!(report.row.grounded, "D147 + forget_maps grounding failed");
 }

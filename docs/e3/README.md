@@ -1,19 +1,21 @@
-# E3 out-of-view remembered-food map navigation & LLM-swap mark (card #1738, D145, D147, D239, D240, D262, Q92)
+# E3 out-of-view remembered-food map navigation & LLM-swap mark (card #1738, D145, D147, D239, D240, D262, D265, Q92)
 
-**Status:** docs-first v1 design (`D41`, `D212`, `D262`; resolves `Q92`), authorized
-under `D240` (`[stated]`, lifting `D4` narrowly for `#1735`, `#1736`, and `#1738`
-now that `#1187`, `#1191`, `#1193`, `#1735`, and `#1736` are built). **Off by
-default** (`D1`, `D30`): `Apprentice` defaults, `Table::today()`,
-`src/caregiver.rs` (`D44`), `src/mentor.rs`, `src/plug.rs` (`D56`),
-`tests/golden.rs`, and `tests/routing.rs` remain untouched and byte-identical.
+**Status:** built off by default in `src/e3.rs` and `src/bin/e3.rs`, with exact `D103`
+200-seed numeric bars, `D12` paired estimator, and the `101–110` `(map_gain,
+word_decay)` tuning grid **pinned below before running any seeds** (`D13`, `D212`,
+`D262`, `D265`; resolves `Q92`). Authorized under `D240` (`[stated]`, lifting `D4`
+narrowly for `#1735`, `#1736`, and `#1738`). **Off by default** (`D1`, `D30`):
+`Apprentice` defaults, `Table::today()`, `src/caregiver.rs` (`D44`),
+`src/mentor.rs`, `src/plug.rs` (`D56`), `tests/golden.rs`, and `tests/routing.rs`
+remain untouched and byte-identical.
 
-No code or seeds are run in this design PR (`D13`, `D14`, `D189`, `D212`); `#1738`'s
-build PR (`src/e3.rs` + `src/bin/e3.rs`) pins the exact single `D103` estimator,
-numeric bars, and `101–110` tuning grid before running any seeds.
+No fresh 200-seed judging block is allocated or spent yet (`BLOCKS = &[]`,
+`.github/judge/{run,report}.sh` remain parked fail-closed per `D243`; fresh block
+`7301+` requires Nano's separate direct OK, `D14`, `D189`, `D264`).
 
 ## Why
 
-Card `#1736` (`src/e1.rs`) showed behavioural comprehension **from sight** (1-step
+Card `#1736` (`src/e1.rs`) proved behavioural comprehension **from sight** (1-step
 orienting when the named thing is inside the 3x3 view). Card `#1738` is the final
 card of the thin companion milestone `MC` (`D238`–`D240`, `docs/conversation/README.md`
 E3):
@@ -24,178 +26,195 @@ E3):
 > Probes only when food is out of view and on its map, and it isn't already heading
 > there; hunger reported at each probe."*
 
-And under `D147` and `D239`:
-- **Zero built-in symbol or category cheats (`D16`, `D18`, `D147`):** no `Word ->
-  Cell`, `Concept -> Cell`, or string table inside the mind; `Apprentice`'s legacy
-  4-`Cell`-kind `told`/`lexicon` routes (`Route::Word`, `Route::WordToModel`,
-  `Route::ViewToWords`, `Route::Meaning`) remain cut (`D260`).
-- **Stateless frozen-LLM swap (`D239`):** teaching through stateless `Translator A`
-  and swapping to stateless `Translator B` (`"find food"`, `"go to food"`) must
-  still navigate to remembered out-of-view food, while `Words::zero_all()` with
-  `Translator B` still in place must abolish the gain.
+## Mechanism (`Q92` -> option `(b)`, `D2`, `D7`, `D8`, `D16`, `D18`, `D24`, `D33`, `D147`, `D262`, `D265`)
 
-## Scope boundary across `MC` / `M4` / `M6` (`D148`, `D238`–`D240`, `D262`)
+### 1. Deterministic `Memory::known_beliefs()` (`src/memory.rs`, `D30`, `D241`)
 
-| Card | Owns | Leaves untouched / defers |
-|---|---|---|
-| `#1187`–`#1193` | `Concepts` (`2.0 / 80`, `D248`), `Words` (`0.05 / 0.0 / 1.0`, `D253`), `gaze` (`0.25 / 3.0 / 0.0`, `D256`) | Planner actions |
-| `#1735` (`src/talk.rs`) | `Person`, stateless `Translator`, `WordTable`, `transcript.jsonl`, bit-for-bit replay (`D259`) | Learning rules & planner actions |
-| `#1736` (`src/e1.rs`) | In-view E1 behavioural directional comprehension + `D239` swap (`D260`, `D261`) | Out-of-view map memory lookup |
-| **`#1738` (`docs/e3`, next `src/e3.rs`, `src/bin/e3.rs`)** | Off-by-default E3 top-down sensory-imagery readout over `Memory`'s known squares (`Q92(b)`), decaying working-memory word goal trace into `Apprentice::plan`, strict out-of-view bush-world E3 probes, `D239` swap + `D147` / `forget_maps` grounding (`D262`) | Default `Apprentice`, `Table::today()`, E2 `Action::Say` (`#1737`), E4 tasks (`#1739`), M5 transfer (`#1740`, all held in `M6` per `D240`) |
-
-## Mechanism (`Q92` resolved -> option `(b)`, `D2`, `D7`, `D8`, `D16`, `D18`, `D24`, `D33`, `D147`, `D262`)
-
-### 1. Why top-down sensory-imagery readout over `Memory` (`Q92(b)`) beats episodic concept-id tags (`Q92(a)`)
-
-In a bush world (`life::bushes()`, `Regrowth::InPlace { delay: 30 }`, `D24`), food
-has stable places worth remembering on the map — but immediately after eating a bush,
-the apprentice senses that square as `Cell::Empty`. A naive last-seen episodic
-concept-id tag per square (`Q92(a)`) would immediately overwrite the eaten bush with
-an `Empty` concept unless it duplicated sleep consolidation, meal replay, regrowth
-timing, and context-map switching in a shadow coordinate store.
-
-Instead, `Memory` (`src/memory.rs`) is already the apprentice's single spatial store:
-- Sleep consolidation replays meal squares `meal_replays = 5` extra times so an eaten
-  bush stays remembered as food in `Context.map`;
-- `Patterns` (`Source::Pattern`) anticipates bush regrowth timing;
-- Context recognition switches maps across worlds (`active`); and
-- `Memory::forget_maps` (`carry::wipe` arm `M`, `D245`) wipes maps cleanly.
-
-In `#1738`'s build PR, `Memory` gains a pure read-only accessor
-`known_beliefs(&self) -> Vec<(Pos, Belief)>` returning active known wake-relative
-squares where `explain(pos)` has `source != Source::Unknown`, **sorted
-deterministically by `(pos.y, pos.x)`** so floating-point sums never depend on
-`HashMap` `RandomState` (`D30`, `D241`).
+`Memory` (`src/memory.rs`) exposes a pure read-only accessor
+`known_beliefs(&self) -> Vec<(Pos, Belief)>` collecting active wake-relative
+candidate squares across `contexts[active].map.known()`, `fast.keys()`, `working`,
+and `contexts[active].seen.keys()`, **sorted by `(pos.y, pos.x)` and deduplicated**,
+retaining `(pos, belief)` where `explain(pos)` has `source != Source::Unknown`.
+This reuses `Memory`'s sleep `meal_replays = 5`, `Patterns` regrowth anticipation,
+context-map switching, and `Memory::forget_maps` (`D245`) with zero shadow
+coordinate table and zero `HashMap` `RandomState` float-order dependence.
 
 ### 2. `S_4`-symmetric sensory-imagery projection (`foveated_belief_input`)
 
-Each known `(pos, belief)` (`belief: [f64; 4]` over the exact same 4 raw unlabelled
-visual channels as `one_hot(cell)`) is projected into the foveal input space using
+Each known `(pos, belief)` (`belief: [f64; 4]` over the 4 raw unlabelled sensory
+channels) is projected into the 42-input foveated perceptual space at
 `gaze::Settings::PINNED` (`focus = 3.0, surround = 0.0`, `D256`):
 
 ```text
 x_mem[0..16]  = 0.0   (or surround * known_neighbour_belief if surround > 0.0)
 x_mem[16..20] = focus * belief
 x_mem[20..36] = 0.0
-x_mem[36..42] = one_hot(Action::Rest)
+x_mem[36..42] = [0, 0, 0, 0, 0, 1]   (Action::Rest)
 
 h_mem(pos) = net.hidden(&x_mem)
 c_mem(pos) = concepts.nearest(&h_mem(pos))
 r(word, pos) = c_mem(pos).map_or(0.0, |c| words.match_concept(word, c))
 ```
 
-- **Zero `Cell` enum lookup, zero `Word -> Cell` or `Concept -> Cell` table, and
-  `100%` invariance under all `4! = 24` `S_4` sensory-channel permutations.**
+Zero `Cell` enum lookup, zero `Word -> Cell` or `Concept -> Cell` table, and `100%`
+invariance under all `4! = 24` `S_4` sensory-channel permutations.
 
 ### 3. Local working-memory word goal trace into `Apprentice::plan` (`D2`, `D33`)
 
-Because out-of-view food lies `>= 2` Chebyshev steps away around walls, a 1-step
-directional bonus would expire before reaching the bush. When `CompanionMind` hears
-an unpointed `Target::Here` utterance `word` (`Words::step(..., None)`, zero query
-self-teaching):
+`E3Mind` (`src/e3.rs`, off by default, implementing `Agent` + `Mind`) wraps
+`Learner` (`Setting::default().mind(seed).routed(e1::companion_table())`) +
+`(Net, foveal Concepts, Words)` at fixed pinned settings (`concepts = 2.0 / 80`,
+`words = 0.05 / 0.0 / 1.0`, `gaze = 0.25 / 3.0 / 0.0`, `e1.orient_gain = 1.0`,
+`D248`, `D253`, `D256`, `D263`) plus `e3::Settings { map_gain, word_decay }`:
 
-1. It activates a local working-memory word trace `(active_word = Some(word),
-   trace = 1.0)` that decays by `trace *= word_decay` after each step (`word_decay
-   in (0.0, 1.0)`, cleared when `trace < 0.05` or on `Event::Ate`, `outcome.slept`,
-   or `new_world()`).
-2. On each step while `active_word` is active, across all `K` active known map
-   squares `(pos_i, belief_i)` (`mean_known_r = (1 / K) * sum_i r(word, pos_i)`):
-   ```text
-   u_word(pos_i) = map_gain * trace * max(0.0, r(word, pos_i) - mean_known_r)
-   ```
-3. Non-zero `(pos_i, u_word(pos_i))` bonuses enter `Apprentice::plan`'s square
-   utility via an off-by-default transient per-step map-bonus hook (`None` by
-   default, zero float arithmetic when `None` so default `Apprentice` and
-   `tests/golden.rs` remain bit-for-bit identical, `D30`).
-4. `Apprentice::plan`'s Dijkstra search (`horizon = 20`, `discount = 0.97`)
-   naturally routes around remembered walls (`b[Wall] > 0.5`), respects learned
-   hazard `toll`, and hands off smoothly to `#1736`'s in-view `orient_gain` once the
-   bush enters the 3x3 view. Whenever `word` is unheard, lesioned (`zero_word`), or
-   wiped (`zero_all()`), or maps are wiped (`forget_maps`), `u_word == 0.0`
-   everywhere and actions match the silent mind bit-for-bit.
+- Hearing an unpointed `Target::Here` utterance `w` (`Words::step(..., None)`, zero
+  query self-teaching) sets `active_goal = Some((w, 1.0))` (decaying `trace *=
+  word_decay` after each `act`, cleared below `0.05` or on `Event::Ate`,
+  `outcome.slept`, or `new_world()`).
+- While `active_goal = Some((w, trace))`:
+  - Across `K` known squares `(pos_i, belief_i)`, squares with `r(w, pos_i) >
+    mean_known_r` receive `u_word(pos_i) = map_gain * trace * (r(w, pos_i) -
+    mean_known_r)` via transient `Apprentice::set_map_bonus` (set **only** when
+    non-empty; `Apprentice.map_bonus` is `None` by default and cleared immediately
+    after `plan(obs, hunger)`, executing **zero float arithmetic** when `None`,
+    `D30`).
+  - In-view walkable cardinals receive `e1.orient_gain * trace * (r_dir -
+    mean_walkable_r)` via `Apprentice::set_dir_bonus` (set **only** when non-zero).
 
-## Bush-world upbringing & strict E3 probe protocol (`docs/conversation § Marks`, `D24`, `D145`, `D262`)
+## Bush-world upbringing & strict E3 probe protocol (`docs/conversation § Marks`, `D24`, `D145`, `D265`)
 
 - **Two-world bush upbringing (`life::bushes()`, `Regrowth::InPlace { delay: 30 }`):**
-  `first = 3,000` steps in World 1 on `seed`, then `new = 1,000` steps in World 2 on
-  `seed + 10,000`, with `ScriptedPerson` naming shared-attention `Target::Gaze`
-  (`Voice(0)`, **no LLM in the judged loop**, `D145`).
-- **Identical trajectories & probe snapshots across arms:** Because upbringing uses
-  only `Target::Gaze` teaching (`active_word = None`) and legacy mentor routes are
-  cut, honest `ScriptedPerson` and `RandomPerson` arms follow **bit-for-bit identical
-  `(Sim, Learner, Net, Concepts)` trajectories**, differing only in `Words`. Every
-  candidate World 2 snapshot `(Sim_t, CompanionMind_t)` is therefore 100% identical
-  across honest, `RandomPerson`, swapped, frozen, and lesioned arms.
-- **Strict 3-part E3 probe eligibility filter (`docs/conversation § Marks`):** a
-  World 2 snapshot at step `t` qualifies as an E3 probe iff:
-  1. **Out of view:** `obs.view` contains zero `Cell::Food` (`Chebyshev distance >= 2`);
+  `first = 3,000` steps on `seed`, then `new = 1,000` steps on `seed + 10,000`, with
+  `ScriptedPerson` naming shared-attention `Target::Gaze` (**no LLM in the judged
+  loop**, `D145`). Because upbringing uses only `Target::Gaze`, `(Sim, Learner, Net,
+  Concepts)` trajectories and World 2 candidate snapshots are bit-identical across
+  all arms.
+- **Strict 3-part E3 probe eligibility filter (`docs/conversation § Marks`):** at
+  World 2 step `t` (before `step_sim`), `(Sim_t, E3Mind_t)` qualifies iff:
+  1. **Out of view:** `!obs.view.contains(&Cell::Food)` (Chebyshev distance `>= 2`);
   2. **On its map and reachable:** at least one grid square `p` outside the 3x3 view
-     currently holds `Cell::Food` in `sim.grid()` **and**
+     holds `Cell::Food` in `sim.grid()` **and**
      `mind.believes(wake_rel(p)) == Some(Cell::Food)` within walkable shortest-path
-     distance `<= 20` (`Drives::default().horizon`);
-  3. **Not already heading there:** a silent step on a cloned mind does **not** pick
-     a first move along any shortest walkable path toward any remembered food square
-     (e.g. low/moderate hunger where curiosity pulls toward unexplored/stale squares),
-     with **`hunger` recorded and reported at every probe** (`docs/conversation § Marks`).
-- **Episode scoring (`MAX_PROBE_STEPS = 40`):** on each eligible cloned `(Sim,
-  CompanionMind)` snapshot, deliver `vocab[Food]` unpointed (`Target::Here`) at probe
-  step `0` and step up to `40` steps until the apprentice reaches/eats a `Cell::Food`
-  square (`steps_to_food in 1..=40`, capped at `40` if unreached), comparing the
-  honest mind against the paired `RandomPerson`-taught mind hearing `vocab[Food]` at
-  probe step `0` (reporting silent and non-food distractor `vocab[Empty]`/`vocab[Wall]`
-  baselines alongside).
+     distance `<= 20` on `sim.grid()`;
+  3. **Not already heading there:** a silent action on a clone (`silent_clone.act(&obs)`)
+     is **not** `Action::Move(dir)` decreasing walkable shortest-path distance toward
+     any square `q` (`q != sim.pos()`) where `mind.believes(wake_rel(q)) ==
+     Some(Cell::Food)`; `hunger` (`((80.0 - energy) / 80.0).clamp(0.0, 1.0)`) is
+     recorded and reported at every probe.
+- **Sampling & episode scoring (`MAX_PROBES_PER_SEED = 12`, `MAX_PROBE_STEPS = 40`):**
+  select up to `12` evenly spaced snapshots `eligible[k * len / count]` per seed; on
+  each cloned `(Sim, E3Mind)` snapshot, deliver the probe utterance (`Target::Here`)
+  at probe step `0` and step up to `40` steps, recording `steps_to_food in 1..=40` =
+  first step where `!outcome.slept && (outcome.event == Event::Ate ||
+  sim.observe().here() == Cell::Food)` (else `40`), averaged across the seed's
+  selected probes.
 
-## Planned CLI (`src/bin/e3.rs`, in `#1738`'s build PR)
+## CLI (`src/bin/e3.rs`)
 
 ```sh
 cargo run --release --bin e3 -- [--seed 101] [--map-gain G] [--word-decay D] [--llm-a CMD] [--llm-b CMD] [--out DIR]
 cargo run --release --bin e3 -- --from 101 --seeds 2               # smoke
-cargo run --release --bin e3 -- --from 101 --seeds 10 [--out DIR]  # tuning preview + CSV
+cargo run --release --bin e3 -- --from 101 --seeds 10 [--map-gain G] [--word-decay D] [--out DIR]
 cargo run --release --bin e3 -- --merge DIR --from F --seeds 200   # fail-closed shard merge
 ```
 
-## Draft `D103` marks (`D145`, `D212`, `D239`, `D262` — draft now; single estimator & exact bars pinned in `#1738` build PR before any run, `D13`)
+## Pinned `D103` 200-seed marks (pinned before any run, `D12`, `D13`, `D103`, `D145`, `D147`, `D151`, `D239`, `D265`)
 
-1. **M1 E3 out-of-view steps-to-food reduction (`D145`, no LLM in judged loop):**
-   steps to food after `vocab[Food]` `>= 30%` fewer than paired `RandomPerson`
-   control (90% CI clearing the `30%` reduction bar, with raw step difference
-   `steps_honest − steps_control` and mean probe `hunger` reported beside `%` per
-   `D12` and `docs/conversation § Marks`, plus non-food distractor word check
-   confirming `vocab[Empty]`/`vocab[Wall]` does not drive food navigation).
+1. **M1 E3 out-of-view steps-to-food reduction (`D12`, `D145`, no LLM in judged loop):**
+   canonical `D12` paired geometric change
+   `Interval::change(&steps_random, &steps_honest).at_most(-0.30)` (90% CI upper end
+   `<= -0.30`, i.e. `>= 30%` fewer steps to food than paired `RandomPerson` control;
+   paired raw step difference `Interval::mean(&(steps_honest - steps_random))`,
+   `steps_silent`, non-food distractor `steps_distractor` (`vocab[Wall]`), and mean
+   probe `hunger` reported alongside per `D12` and `docs/conversation § Marks`).
 2. **M2 `D239` stateless frozen-LLM swap & leak gate (`M2 = worst(M2a, M2b)`):**
-   - **M2a swapped E3 reduction (`Translator A -> Translator B`):** `>= 30%` fewer
-     steps to food than control when `"please find food"` is translated by swapped
-     `Translator B` (sharing only harness `WordTable`).
+   - **M2a swapped E3 reduction (`Translator A -> Translator B`):**
+     `Interval::change(&steps_random, &steps_swapped).at_most(-0.30)` when
+     `"please go to the food"` is translated by swapped `Translator B` (sharing only
+     harness `WordTable`).
    - **M2b swapped leak control (`Words::zero_all()` with `Translator B` in place):**
-     deterministic `n/n` check that zeroing `Words` abolishes the E3 reduction
-     (matching silent `steps_to_food` bit-for-bit).
-3. **M3 World 1 → World 2 frozen-link E3 transfer (`D151`):** freezing `(Net,
-   Concepts, Words)` at `step = 3,000` (zero World 2 concept/word updates) still
-   reduces `steps_to_food` on World 2's newly mapped bushes relative to frozen
-   `RandomPerson`.
-4. **M4 deterministic `n/n` `D147` grounding + map-dependence invariants:**
-   - *Relabel (`D147` 1):* bijective birth `Word(u8)` permutation gives identical
-     probe trajectories and `f64::to_bits`-identical `steps_to_food`.
-   - *Single-word lesion (`D147` 2):* `zero_word(vocab[Food])` abolishes E3
-     navigation (matches silent `steps_to_food` bit-for-bit) while sparing other
-     words and upbringing `sleeps`/`meals`.
-   - *Unheard word (`D147` 3):* unspoken `Word` matches silent `steps_to_food`
-     bit-for-bit.
-   - *Leak & map-wipe control (`D147` 4 + `D245`):* `Words::zero_all()` matches
-     silent `steps_to_food` bit-for-bit, **and** wiping spatial memory via
-     `Memory::forget_maps` when food is out of view abolishes E3 navigation above
-     unmapped exploration (proving the word acts through `Memory`'s map).
-5. **M5 upbringing `sleeps` non-regression guard (`sleeps_e3 − sleeps_plain` raw 90%
-   CI upper end `<= +0.50`) & `D30` default-off bit-identity (`n/n`).**
+     deterministic 2-way (`n/n -> Met`, `< n -> Missed`): `steps_swapped_leak`
+     matches `steps_silent` bit-for-bit (`f64::to_bits`) with identical probe action
+     trajectories on every seed.
+3. **M3 World 1 → World 2 frozen-link E3 transfer (`D151`):** snapshotting `(Net,
+   Concepts, Words)` at `step = 3,000` (zero World 2 perceptual/concept/word updates
+   while `Memory` maps World 2's bushes), paired change
+   `Interval::change(&steps_frozen_random, &steps_frozen_honest).at_most(-0.15)` (90%
+   CI upper end `<= -0.15`).
+4. **M4 five deterministic `D147` + map-dependence grounding invariants (`2-way: n/n -> Met, < n -> Missed`):**
+   per seed all five hold:
+   - `(1)` *Relabel:* bijective birth permutation of `Word(u8)` gives
+     `f64::to_bits`-identical `steps_honest` and identical probe action trajectories.
+   - `(2)` *Single-word lesion:* `zero_word(vocab[Food])` matches `steps_silent` and
+     silent probe action trajectories bit-for-bit while sparing non-`Food` weights
+     (`f64::to_bits`) and upbringing `sleeps`/`meals`.
+   - `(3)` *Unheard word:* unspoken `Word` outside `vocab` matches `steps_silent` and
+     silent probe action trajectories bit-for-bit.
+   - `(4)` *Scripted leak control:* `Words::zero_all()` matches `steps_silent` and
+     silent probe action trajectories bit-for-bit.
+   - `(5)` *Map-wipe dependence (`D245`, `D265`):* calling
+     `Memory::forget_maps(Rates::default())` on each probe clone empties
+     `known_beliefs()` (`0` map bonuses emitted for `vocab[Food]` at step `0`,
+     matching map-wiped silent step-`0` action bit-for-bit; `steps_map_wiped`
+     reported alongside).
+5. **M5 non-language upbringing guard & `D30` default-off bit-identity (`M5 = worst(M5a, M5b)`):**
+   - **M5a upbringing `sleeps` guard (`docs/conversation § Marks`):** paired raw
+     difference `sleep_diff = sleeps_e3 − sleeps_plain` (`plain` =
+     `Setting::default().mind(seed)` across the exact same two `life::bushes()`
+     worlds), `Interval::mean(&sleep_diffs).at_most(0.50)` (90% CI upper end
+     `<= +0.50`).
+   - **M5b default-off bit-identity (`D30`):** deterministic `n/n` check that silent
+     `E3Mind` at `map_gain == 0.0, orient_gain == 0.0` matches
+     `Setting::default().mind(seed)` bit-for-bit (`sleeps`, `meals`,
+     `surprise().to_bits()`, `believes(p)`), and `tests/golden.rs` and
+     `tests/routing.rs` stay unchanged.
 
-## Seeds and governance (`D13`, `D14`, `D189`, `D212`, `D262`)
+**Overall `D103` reading precedence** (printed only on an allocated 200-seed judging block):
+1. `M4 == Missed || M5b == Missed` → **`Missed`** (`"regression: grounding or D30 bit-identity failed (stop)"`)
+2. Any of `M1, M2, M3, M5a == Missed` → **`Missed`** (`"missed: E3 out-of-view map navigation missed pinned mark(s); fix the piece (D151), stays off by default"`)
+3. None `Missed` and any of `M1, M2, M3, M5a == Unclear` → **`Unclear`** (`"unclear: no mark missed, at least one 90% interval straddles its bar (D14, D151)"`)
+4. All five `Met` → **`Met`** (`"met: E3 out-of-view map navigation and D239 stateless LLM swap pass (#1738); stays off by default (D1)"`)
 
-- **Design PR (now):** `docs/e3/README.md` + `docs/handoff/SPEC.md` only; zero seeds
-  run.
-- **Build PR (next):** pin single `D103` estimator and numeric bars in
-  `docs/e3/README.md` before any run (`D13`), smoke spent `101–102`, tune
-  `(map_gain, word_decay)` (keeping `#1187`/`#1191`/`#1193`/`#1736` `PINNED`
-  settings fixed) on spent `101–110` only (all rows disclosed, no verdict), keep
-  `BLOCKS = &[]` and `.github/judge/{run,report}.sh` parked fail-closed (`D243`).
-- **Fresh 200-seed judging block:** none allocated; requires Nano's separate direct
-  OK (`7101+`, `D14`, `D189`).
+## Pre-registered `101–110` tuning rule (`D13`, `D265`)
+
+- Keep `concepts::Settings::PINNED` (`2.0 / 80`), `words::Settings::PINNED`
+  (`0.05 / 0.0 / 1.0`), `gaze::Settings::PINNED` (`0.25 / 3.0 / 0.0`), and
+  `e1::Settings::PINNED` (`orient_gain = 1.0`) fixed.
+- Smoke on spent seeds `101–102` first, then evaluate `(map_gain, word_decay) in
+  {1.0, 2.0, 4.0} × {0.90, 0.95}` (`6` rows) on spent seeds `101–110` only (every
+  row disclosed below, labelled spent seeds, no verdict).
+- **Pick rule:** require `M2b`, `M4`, and `M5b` `10/10` and `mean(sleep_diff) <= 0.50`,
+  then maximize `min(-change_m1.mid, -change_m2a.mid, -change_m3.mid)`, breaking
+  ties toward **smaller** `map_gain` and **smaller** `word_decay`, frozen as
+  `e3::Settings::PINNED` / `e3::Life::PINNED`.
+
+## Disclosed spent-seed smoke & `101–110` tuning grid (preview, no card verdict, `D13`, `D14`, `D265`)
+
+- **Smoke (`101–102`, spent seeds, `map_gain = 2.0, word_decay = 0.90`):**
+  `eligible_seeds = 2/2` (`12.0` selected of `249.0` eligible World 2 snapshots/seed,
+  `mean_hunger = 0.327`), `steps_honest = 5.79` vs `steps_random = 13.17`,
+  `steps_silent = 14.62`, `steps_distractor(Wall) = 14.62`, `steps_swapped = 5.79`,
+  `steps_map_wiped = 16.88`, `M1 = -52.2% [-53.7%, -50.6%]` (raw diff
+  `-7.375 [-9.089, -5.661]` steps), `M2a = -52.2% [-53.7%, -50.6%]`, `M2b = 2/2`,
+  `M3 = -50.0% [-57.2%, -41.6%]`, `M4 = 2/2`, `M5a = +0.000 [+0.000, +0.000]`,
+  `M5b = 2/2`.
+- **Pre-registered 6-row tuning grid on spent seeds `101–110` (`n = 10`, preview, no card verdict):**
+  across every row, `eligible_seeds = 10/10` (`12.0` evenly spaced snapshots of
+  `257.1` eligible World 2 snapshots/seed), `mean_hunger = 0.356`,
+  `steps_silent = 15.04`, `M2b = 10/10`, `M4 = 10/10` (`5/5` grounding +
+  `forget_maps` invariants), `M5a = +0.000 [+0.000, +0.000]`, and `M5b = 10/10`.
+
+| `(map_gain, word_decay)` | `honest` | `random` | `distractor` | `map_wiped` | `M1` change (raw diff) | `M2a` swapped (`A -> B`) | `M3` frozen (`W1 -> W2`) | `min(-M1, -M2a, -M3)` |
+|---|---:|---:|---:|---:|---|---|---|---:|
+| `(1.0, 0.90)` | `8.11` | `14.59` | `15.36` | `21.47` | `-42.2% [-51.0%, -31.8%]` (`-6.483`) | `-42.2% [-51.0%, -31.8%]` | `-40.6% [-50.7%, -28.4%]` | `40.6%` |
+| `(1.0, 0.95)` | `8.16` | `14.41` | `15.50` | `20.54` | `-41.1% [-50.1%, -30.5%]` (`-6.250`) | `-41.1% [-50.1%, -30.5%]` | `-41.2% [-51.1%, -29.3%]` | `41.1%` |
+| **`(2.0, 0.90)` (`PINNED`)** | **`7.88`** | **`14.94`** | **`15.73`** | **`21.08`** | **`-44.5% [-53.2%, -34.3%]` (`-7.058`)** | **`-44.5% [-53.2%, -34.3%]`** | **`-41.8% [-51.9%, -29.5%]`** | **`41.8%`** |
+| `(2.0, 0.95)` | `7.88` | `15.21` | `15.77` | `20.49` | `-45.5% [-53.9%, -35.6%]` (`-7.325`) | `-45.5% [-53.9%, -35.6%]` | `-41.7% [-51.9%, -29.3%]` | `41.7%` |
+| `(4.0, 0.90)` | `7.86` | `15.34` | `15.78` | `20.85` | `-46.7% [-54.1%, -38.1%]` (`-7.483`) | `-46.7% [-54.1%, -38.1%]` | `-40.8% [-50.7%, -29.0%]` | `40.8%` |
+| `(4.0, 0.95)` | `7.86` | `15.18` | `15.78` | `20.21` | `-46.4% [-53.0%, -38.8%]` (`-7.325`) | `-46.4% [-53.0%, -38.8%]` | `-40.1% [-49.9%, -28.4%]` | `40.1%` |
+
+- **Frozen candidate (`D265`):** `e3::Settings::PINNED = Settings { map_gain: 2.0, word_decay: 0.90 }`
+  (`e3::Life::PINNED`) maximizes `min(-change_m1.mid, -change_m2a.mid, -change_m3.mid) = 41.8%`
+  while satisfying `M2b = 10/10`, `M4 = 10/10`, `M5b = 10/10`, and
+  `mean(sleep_diff) = +0.000 <= 0.50`. `BLOCKS = &[]`; fresh 200-seed judging block
+  (`7301+`) awaits Nano's separate direct OK (`D14`, `D189`, `D264`).
