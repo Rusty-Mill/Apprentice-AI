@@ -12,7 +12,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const ALL_SCRIPTS: [&str; 8] = [
+const ALL_SCRIPTS: [&str; 12] = [
     "run.sh",
     "report.sh",
     "prior-run.sh",
@@ -21,6 +21,10 @@ const ALL_SCRIPTS: [&str; 8] = [
     "clone-prior-report.sh",
     "sleep-run.sh",
     "sleep-report.sh",
+    "walls-traced-run.sh",
+    "walls-traced-report.sh",
+    "concepts-run.sh",
+    "concepts-report.sh",
 ];
 
 /// A directory this call alone creates (`create_dir` fails if the name is
@@ -147,4 +151,22 @@ fn the_clone_prior_run_reaches_its_own_binary_once_a_block_is_set() {
         calls.starts_with("build --release --bin hippo_prior"),
         "{calls}"
     );
+}
+
+#[test]
+fn held_walls_traced_and_concepts_scripts_reach_their_binaries_once_a_block_is_set() {
+    for script in ["walls-traced-run.sh", "walls-traced-report.sh"] {
+        let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "5701")]);
+        assert!(
+            calls.starts_with("build --release --locked --bin walls"),
+            "{script}: {calls}"
+        );
+    }
+    for script in ["concepts-run.sh", "concepts-report.sh"] {
+        let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "6501")]);
+        assert!(
+            calls.starts_with("build --release --locked --bin concepts"),
+            "{script}: {calls}"
+        );
+    }
 }

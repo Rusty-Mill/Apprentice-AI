@@ -16,7 +16,8 @@ usage: walls [--from SEED] [--seeds N] [--turning S] [--walking S] [--walls S]
 
 Seeds FROM..FROM+N-1 (default 101..102, smoke; tune on --from 201 --seeds 10).
 Prints each seed, then the marks. A reading is printed only for the judging
-blocks 3501..3700 (pinned life, spent) and 5501..5700 (--cap 100, D217, spent).";
+blocks 3501..3700 (pinned life, spent), 5501..5700 (--cap 100, D217, spent),
+and 5701..5900 (--cap 100 --trace 1.0 --floor 0.0001, D247/D250, allocated).";
 
 const PASS_ONE: f64 = 0.95;
 const PASS_TWO: f64 = 0.90;
@@ -25,9 +26,13 @@ const PASS_SHARE: f64 = 0.95;
 /// Marks 3 and 4: largest drop that counts as held.
 const HELD_DROP: f64 = 0.05;
 /// Judging blocks, each judged once, with the only life it runs: 3501-3700
-/// the pinned life (D108, D159, spent); 5501-5700 the capped candidate (D217).
-const BLOCKS: [(std::ops::RangeInclusive<u64>, Life); 2] =
-    [(3501..=3700, Life::PINNED), (5501..=5700, Life::CAPPED)];
+/// the pinned life (D108, D159, spent); 5501-5700 the capped candidate (D217,
+/// D225, spent); 5701-5900 the traced candidate (D247, D250, allocated).
+const BLOCKS: [(std::ops::RangeInclusive<u64>, Life); 3] = [
+    (3501..=3700, Life::PINNED),
+    (5501..=5700, Life::CAPPED),
+    (5701..=5900, Life::TRACED),
+];
 
 /// Index of the block `seeds` touch, if any.
 fn block_of(seeds: &[u64]) -> Option<usize> {
@@ -44,7 +49,7 @@ fn check_blocks(seeds: &[u64], life: &Life) -> Result<(), String> {
         .find(|(r, l)| seeds.iter().any(|s| r.contains(s)) && life != l);
     match wrong {
         Some((r, l)) => Err(format!(
-            "judging block {r:?} runs only its pinned life {l:?} (D159, D217)"
+            "judging block {r:?} runs only its pinned life {l:?} (D159, D217, D247, D250)"
         )),
         None => Ok(()),
     }
@@ -359,7 +364,11 @@ mod tests {
         let span: Vec<u64> = (3501..5701).collect();
         assert!(check_blocks(&span, &Life::PINNED).is_err());
         assert!(check_blocks(&span, &Life::CAPPED).is_err());
+        let span_traced: Vec<u64> = (5690..=5710).collect();
+        assert!(check_blocks(&span_traced, &Life::CAPPED).is_err());
+        assert!(check_blocks(&span_traced, &Life::TRACED).is_err());
         assert!(check_blocks(&[5501, 5502], &Life::CAPPED).is_ok());
+        assert!(check_blocks(&[5701, 5702], &Life::TRACED).is_ok());
         assert!(check_blocks(&[101, 102], &Life::PINNED).is_ok());
     }
 
@@ -397,6 +406,28 @@ mod tests {
             .is_err(),
             "spent 3501..=3700 block must refuse --trace overrides"
         );
+        assert!(
+            parse(&args(&["--from", "5701", "--seeds", "25"])).is_err(),
+            "allocated 5701..=5900 block must refuse Life::PINNED"
+        );
+        assert!(
+            parse(&args(&["--from", "5701", "--seeds", "25", "--cap", "100"])).is_err(),
+            "allocated 5701..=5900 block must refuse Life::CAPPED"
+        );
+        assert!(
+            parse(&args(&[
+                "--from", "5701", "--seeds", "25", "--cap", "100", "--trace", "0.9", "--floor",
+                "0.0001"
+            ]))
+            .is_err(),
+            "allocated 5701..=5900 block must refuse non-pinned trace decay"
+        );
+        let traced_ok = parse(&args(&[
+            "--from", "5701", "--seeds", "25", "--cap", "100", "--trace", "1.0", "--floor",
+            "0.0001",
+        ]))
+        .unwrap();
+        assert_eq!(traced_ok.life, Life::TRACED);
     }
 
     #[test]

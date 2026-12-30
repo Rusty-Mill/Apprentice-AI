@@ -385,6 +385,8 @@ Life { turning: 20000, walking: 400000, walls: 400000, test: 2000, window: 100, 
 reading: none (not a whole judging block)
 ```
 
-Not a verdict: judging `Life::TRACED` requires a fresh 200-seed block approved
-by Nano (`D13`, `D14`, `D189`); `.github/judge/run.sh` and `report.sh` stay
-parked fail-closed (`D243`), and `Trace` remains off by default (`D1`).
+Not a verdict: fresh judging block **`5701–5900`** is allocated to `Life::TRACED`
+(`D250`, locked in `src/bin/walls.rs` `BLOCKS`, held scripts
+`.github/judge/walls-traced-{run,report}.sh`) and **not yet spent**
+(`.github/judge/run.sh` and `report.sh` stay parked fail-closed on `main` per
+`D243` until its single judge run starts); `Trace` remains off by default (`D1`).
