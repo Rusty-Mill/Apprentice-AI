@@ -1,6 +1,6 @@
 //! Words: watch two-way `Word(u8) <-> Concept` slow associative links form over
 //! a two-world life and evaluate the D103 pinned marks across seed ranges or
-//! shards (card #1191, docs/words, D249, D252). Read-only; off by default.
+//! shards (card #1191, docs/words, D249, D252, D253). Read-only; off by default.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -13,10 +13,10 @@ use apprentice::judge::{Interval, JudgeError, Verdict};
 use apprentice::words::{Life, SeedRow, Settings, evaluate_seeds, inspect};
 
 const USAGE: &str = "\
-usage: words [--seed N] [--first N] [--new N] [--rate R] [--decay D]
+usage: words [--seed N] [--first N] [--new N] [--rate R] [--decay D] [--contrast G]
              [--recruit R] [--cap C] [--out DIR]
        words --from SEED [--seeds N] [--first N] [--new N] [--rate R] [--decay D]
-             [--recruit R] [--cap C] [--out DIR]
+             [--contrast G] [--recruit R] [--cap C] [--out DIR]
        words --merge DIR --from F --seeds N
 
 Single-seed mode (default --seed 101, spent): lives FIRST steps (3000) in one
@@ -99,6 +99,7 @@ fn parse(args: &[String]) -> Result<Mode, String> {
     let mut new_steps: Option<usize> = None;
     let mut rate: Option<f64> = None;
     let mut decay: Option<f64> = None;
+    let mut contrast: Option<f64> = None;
     let mut recruit: Option<f64> = None;
     let mut cap: Option<usize> = None;
     let mut out: Option<PathBuf> = None;
@@ -116,6 +117,7 @@ fn parse(args: &[String]) -> Result<Mode, String> {
             "--new" => new_steps = Some(value.parse().map_err(|_| bad())?),
             "--rate" => rate = Some(value.parse().map_err(|_| bad())?),
             "--decay" => decay = Some(value.parse().map_err(|_| bad())?),
+            "--contrast" => contrast = Some(value.parse().map_err(|_| bad())?),
             "--recruit" => recruit = Some(value.parse().map_err(|_| bad())?),
             "--cap" => cap = Some(value.parse().map_err(|_| bad())?),
             "--out" => out = Some(PathBuf::from(value)),
@@ -130,6 +132,7 @@ fn parse(args: &[String]) -> Result<Mode, String> {
             || new_steps.is_some()
             || rate.is_some()
             || decay.is_some()
+            || contrast.is_some()
             || recruit.is_some()
             || cap.is_some()
             || out.is_some()
@@ -156,6 +159,7 @@ fn parse(args: &[String]) -> Result<Mode, String> {
         words: Settings {
             rate: rate.unwrap_or(Settings::PINNED.rate),
             decay: decay.unwrap_or(Settings::PINNED.decay),
+            contrast: contrast.unwrap_or(Settings::PINNED.contrast),
         },
         first: first.unwrap_or(FIRST_STEPS),
         new: new_steps.unwrap_or(NEW_STEPS),
@@ -168,6 +172,9 @@ fn parse(args: &[String]) -> Result<Mode, String> {
     }
     if !life.words.decay.is_finite() || !(0.0..1.0).contains(&life.words.decay) {
         return Err("--decay must be finite and in [0, 1)".into());
+    }
+    if !life.words.contrast.is_finite() || !(0.0..=2.0).contains(&life.words.contrast) {
+        return Err("--contrast must be finite and in [0, 2]".into());
     }
     if !life.concepts.recruit.is_finite() || life.concepts.recruit < 0.0 {
         return Err("--recruit must be finite and >= 0".into());
@@ -623,11 +630,28 @@ mod tests {
         assert!(parse(&s(&["--rate", "1.2"])).is_err());
         assert!(parse(&s(&["--decay", "-0.1"])).is_err());
         assert!(parse(&s(&["--decay", "1.0"])).is_err());
+        assert!(parse(&s(&["--contrast", "-0.1"])).is_err());
+        assert!(parse(&s(&["--contrast", "2.5"])).is_err());
+        assert!(parse(&s(&["--contrast", "0.0"])).is_ok());
+        assert!(parse(&s(&["--contrast", "1.0"])).is_ok());
         assert!(parse(&s(&["--cap", "0"])).is_err());
         assert!(parse(&s(&["--merge", "runs", "--from", "101", "--seeds", "1"])).is_err());
         assert!(
             parse(&s(&[
                 "--merge", "runs", "--from", "101", "--seeds", "2", "--rate", "0.05"
+            ]))
+            .is_err()
+        );
+        assert!(
+            parse(&s(&[
+                "--merge",
+                "runs",
+                "--from",
+                "101",
+                "--seeds",
+                "2",
+                "--contrast",
+                "1.0"
             ]))
             .is_err()
         );
@@ -638,7 +662,7 @@ mod tests {
         let custom = Life {
             words: Settings {
                 rate: 0.2,
-                decay: 0.0,
+                ..Settings::PINNED
             },
             ..Life::PINNED
         };

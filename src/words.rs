@@ -1,5 +1,5 @@
 //! Words: two-way slow associative links between discrete [`Word`] symbols and
-//! [`Concepts`] categories (card #1191, docs/words, D249, D252).
+//! [`Concepts`] categories (card #1191, docs/words, D249, D252, D253).
 //!
 //! Read-only and off by default (`D1`, `D30`): `Apprentice` holds none, so
 //! every existing life and golden hash stays bit-for-bit identical. No string,
@@ -39,24 +39,28 @@ const PROBE_SALT: u64 = 0x776f_7264_5f70_7262;
 const LEAK_SALT: u64 = 0x776f_7264_5f6c_6561;
 const RELABEL_OFFSET: u8 = 73;
 
-/// Slow associative link settings (`D249`, `D252`).
+/// Slow associative link settings (`D249`, `D252`, `D253`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Settings {
     /// Pre-gated delta-rule step size in `(0.0, 1.0]`.
     pub rate: f64,
     /// Optional per-concept eligibility-trace decay in `[0.0, 1.0)`; `0.0` is WTA.
     pub decay: f64,
+    /// Per-word incoming dendritic column-sum contrast exponent in `[0.0, 2.0]`;
+    /// `0.0` is unnormalized (`D253`).
+    pub contrast: f64,
 }
 
 impl Settings {
-    /// Frozen candidate chosen on spent seeds 101-110 (`D252`).
+    /// Frozen candidate chosen on spent seeds 101-110 (`D252`, `D253`).
     pub const PINNED: Self = Self {
-        rate: 0.02,
+        rate: 0.05,
         decay: 0.0,
+        contrast: 1.0,
     };
 }
 
-/// Shared two-world evaluation parameters for card #1191 (`D249`, `D252`).
+/// Shared two-world evaluation parameters for card #1191 (`D249`, `D252`, `D253`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Life {
     pub concepts: concepts::Settings,
@@ -66,7 +70,7 @@ pub struct Life {
 }
 
 impl Life {
-    /// Frozen candidate for card #1191 (`D248`, `D249`, `D252`).
+    /// Frozen candidate for card #1191 (`D248`, `D249`, `D252`, `D253`).
     pub const PINNED: Self = Self {
         concepts: concepts::Settings::PINNED,
         words: Settings::PINNED,
@@ -205,19 +209,40 @@ impl Words {
         })
     }
 
-    /// Candidate heard words and their `Concept -> Word` scores in `heard_order`.
+    fn col_sum(&self, w: usize) -> f64 {
+        self.c2w.iter().map(|row| row[w]).sum()
+    }
+
+    fn scale_production(&self, w: usize, raw: f64) -> f64 {
+        if self.s.contrast == 0.0 {
+            return raw;
+        }
+        if raw <= 0.0 {
+            return 0.0;
+        }
+        let cs = self.col_sum(w);
+        if cs <= 0.0 {
+            0.0
+        } else if self.s.contrast == 1.0 {
+            raw / cs
+        } else {
+            raw / crate::math::powf(cs, self.s.contrast)
+        }
+    }
+
+    /// Candidate heard words and their `Concept -> Word` scores in `heard_order` (`D253`).
     pub fn word_scores(&self, activity: &[f64]) -> Vec<(Word, f64)> {
         self.heard_order
             .iter()
             .map(|&word| {
                 let w = usize::from(word.0);
-                let score: f64 = self
+                let raw: f64 = self
                     .c2w
                     .iter()
                     .zip(activity)
                     .map(|(row, &a)| a * row[w])
                     .sum();
-                (word, score)
+                (word, self.scale_production(w, raw))
             })
             .collect()
     }
@@ -233,12 +258,13 @@ impl Words {
         best.map(|(w, _)| w)
     }
 
-    /// Highest-scoring heard word for a single winning `concept_id`.
+    /// Highest-scoring heard word for a single winning `concept_id` (`D253`).
     pub fn produce_concept(&self, concept_id: usize) -> Option<Word> {
         let row = self.c2w.get(concept_id)?;
         let mut best: Option<(Word, f64)> = None;
         for &word in &self.heard_order {
-            let score = row[usize::from(word.0)];
+            let w = usize::from(word.0);
+            let score = self.scale_production(w, row[w]);
             if score > 0.0 && best.is_none_or(|(_, b)| score > b) {
                 best = Some((word, score));
             }
@@ -867,6 +893,7 @@ mod tests {
         let mut w = Words::new(Settings {
             rate: 0.25,
             decay: 0.0,
+            contrast: 0.0,
         });
         let food = Word(10);
         let wall = Word(20);
@@ -909,6 +936,7 @@ mod tests {
         let s = Settings {
             rate: 0.2,
             decay: 0.5,
+            contrast: 1.0,
         };
         let mut a = Words::new(s);
         let mut b = Words::new(s);
@@ -951,6 +979,61 @@ mod tests {
         a.clear();
         assert_eq!(a.concepts_len(), 0);
         assert!(a.heard_order().is_empty());
+    }
+
+    #[test]
+    fn column_sum_contrast_rescues_rare_word_against_frequent_word_and_keeps_zero_raw() {
+        let food = Word(7);
+        let wall = Word(42);
+
+        let train = |contrast: f64| {
+            let mut w = Words::new(Settings {
+                rate: 0.05,
+                decay: 0.0,
+                contrast,
+            });
+            // Concept 0 is a slightly mixed Food concept (2 Food, 3 Wall), while
+            // concepts 1..10 are pure Wall concepts (180 Wall utterances: >30x base rate).
+            for _ in 0..2 {
+                w.step(0, 10, Some(food));
+            }
+            for _ in 0..3 {
+                w.step(0, 10, Some(wall));
+            }
+            for c in 1..10 {
+                for _ in 0..20 {
+                    w.step(c, 10, Some(wall));
+                }
+            }
+            w
+        };
+
+        let plain = train(0.0);
+        let mut act0 = [0.0; 10];
+        act0[0] = 1.0;
+        let plain_scores = plain.word_scores(&act0);
+        assert_eq!(
+            plain_scores[0].1.to_bits(),
+            plain.c2w[0][usize::from(food.0)].to_bits()
+        );
+        assert_eq!(
+            plain_scores[1].1.to_bits(),
+            plain.c2w[0][usize::from(wall.0)].to_bits()
+        );
+        assert_eq!(
+            plain.produce_concept(0),
+            Some(wall),
+            "unnormalized c2w drowns rare food word under 30x wall base rate"
+        );
+
+        for contrast in [1.0, 0.85] {
+            let normed = train(contrast);
+            assert_eq!(normed.produce_concept(0), Some(food));
+            assert_eq!(normed.produce(&act0), Some(food));
+            for c in 1..10 {
+                assert_eq!(normed.produce_concept(c), Some(wall));
+            }
+        }
     }
 
     #[test]
