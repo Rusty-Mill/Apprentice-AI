@@ -51,6 +51,7 @@ pub mod seasons;
 pub mod sim;
 pub mod staging;
 pub mod walls;
+pub mod words;
 pub mod world;
 
 use serde::{Deserialize, Serialize};
