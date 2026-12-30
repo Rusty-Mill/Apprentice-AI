@@ -1,17 +1,17 @@
-# Talk harness: `Person`, stateless local frozen-LLM verbal region, and replay (card #1735, D129, D146, D239, D240, D258)
+# Talk harness: `Person`, stateless local frozen-LLM verbal region, and replay (card #1735, D129, D146, D239, D240, D258, D259)
 
-**Status:** docs-first v1 design (`D41`, `D258`), authorized under `D240` (`[stated]`,
+**Status:** built **off by default** (`src/talk.rs`, `src/bin/talk.rs`,
+`tests/talk_sandbox.rs`, `D258`, `D259`), authorized under `D240` (`[stated]`,
 lifting `D4` narrowly for `#1735`, `#1736`, and `#1738` now that `#1187`, `#1191`,
-and `#1193` are built on `main`). **Off by default and zero learning-rule changes**
-(`D1`, `D30`, `D148` card 1): `Apprentice`, `src/caregiver.rs` (`D44` needs-only
-caregiver), `src/mentor.rs`, `src/plug.rs` (`D56` foreign-agent wire protocol),
+and `#1193` are built on `main`). **Zero learning-rule changes** (`D1`, `D30`,
+`D148` card 1): `Apprentice`, `src/caregiver.rs` (`D44` needs-only caregiver),
+`src/mentor.rs`, `src/plug.rs` (`D56` foreign-agent wire protocol),
 `Table::today()`, `tests/golden.rs`, and `tests/routing.rs` remain completely
 untouched and byte-identical.
 
-No code yet (`#1735`'s build PR adds `src/talk.rs` and `src/bin/talk.rs`) and
-**zero fresh judging seeds** (`D74`, `D148`): `#1735` is plumbing and verification
-only, gated on deterministic mechanical and safety tests (`T1`–`T5` below) rather
-than a statistical learning run.
+Spends **zero fresh judging seeds** (`D74`, `D148`): `#1735` is plumbing and
+verification only, gated on deterministic cross-OS mechanical and safety tests
+(`T1`–`T5` in `src/talk.rs` and `tests/talk_sandbox.rs`).
 
 ## Why
 
@@ -43,7 +43,7 @@ architectural invariants:
 | `#1187` (`src/concepts.rs`) | Competitive prototypes over `Net::hidden` (`Settings::PINNED = { recruit: 2.0, cap: 80 }`, `D248`, `6501–6700` allocated `D251`) | Behaviour |
 | `#1191` (`src/words.rs`) | Two-way slow links `Word(u8) <-> Concept` + dendritic `c2w` contrast (`Settings::PINNED = { rate: 0.05, decay: 0.0, contrast: 1.0 }`, `D253`, `6701–6900` allocated `D255`) | Gaze, `Person`/LLM, planner action |
 | `#1193` (`src/gaze.rs`) | `S_4`-symmetric gaze pop-out, cortical-magnification `foveated_input`, caregiver `Voice(0)` naming (`Settings::PINNED = { uniform_rate: 0.25, focus: 3.0, surround: 0.0 }`, `D256`, `6901–7100` allocated `D257`) | `Person`/LLM, planner action |
-| **`#1735` (`docs/talk`, next `src/talk.rs`, `src/bin/talk.rs`)** | `Person` trait (`ScriptedPerson`, `RandomPerson`, `LivePerson`), `bin talk`, stateless local `Translator` (`LocalLlmTranslator` + `LexicalTranslator`), content guards, harness `WordTable`, `transcript.jsonl` + changed-link delta log, bit-for-bit replay (`Q90`) | Learning rules (`D148` card 1), planner E1 step (`#1736`), planner E3 map step (`#1738`), `Action::Say` (`#1737`, stays in `M6`) |
+| **`#1735` (`src/talk.rs`, `src/bin/talk.rs`)** | `Person` trait (`ScriptedPerson`, `RandomPerson`, `LivePerson`), `bin talk`, stateless local `Translator` (`LocalLlmTranslator` + `LexicalTranslator`), fail-closed content guards, harness `WordTable`, `transcript.jsonl` + changed-link delta log, bit-for-bit replay (`Q90`) | Learning rules (`D148` card 1), planner E1 step (`#1736`), planner E3 map step (`#1738`), `Action::Say` (`#1737`, stays in `M6`) |
 | `#1736` | E1 behavioural directional comprehension & naming + `D147` grounding + `D239` LLM-swap mark | E2 `Action::Say` (`M6`, `D240`) |
 | `#1738` | E3 food word out of view → goes to remembered food on map (`Q92`) | E4 tasks (`#1739`) & M5 transfer (`#1740`, both `M6`, `D240`) |
 
@@ -219,11 +219,12 @@ self-tagged JSON object per line):
   `Concepts::list()`, `Words` (`w2c`/`c2w`), and `Learner`/`Sim` state (`pos`,
   `energy`, `place`, action stream).
 
-## Planned CLI (`src/bin/talk.rs`, in `#1735`'s build PR)
+## Run (`src/bin/talk.rs`)
 
 ```sh
-cargo run --release --bin talk -- [--seed 101] [--llm-cmd "CMD..."] [--out runs/talk]
+cargo run --release --bin talk -- [--seed 101] [--steps 10000] [--llm-cmd "CMD..."] [--template "there is {word}"] [--dials FILE] [--out runs/talk]
 cargo run --release --bin talk -- --replay runs/talk/transcript.jsonl
+cargo run --release --bin talk -- --llm-cmd "target/release/talk --stub-llm"   # local JSONL pipe smoke
 ```
 
 ## Deterministic acceptance gates (`T1`–`T5`, zero fresh seeds, `D146`, `D148`, `D239`, `D258`, `Q90`)

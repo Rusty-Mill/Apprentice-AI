@@ -124,6 +124,16 @@ impl Words {
         &self.heard_order
     }
 
+    /// Read-only `Word -> Concept` comprehension row for `word` (`D259`).
+    pub fn w2c_row(&self, word: Word) -> &[f64] {
+        &self.w2c[usize::from(word.0)]
+    }
+
+    /// Read-only `Concept -> Word` production row for `concept_id` (`D259`).
+    pub fn c2w_row(&self, concept_id: usize) -> Option<&[f64; WORDS]> {
+        self.c2w.get(concept_id)
+    }
+
     fn grow_to(&mut self, n_concepts: usize) {
         if n_concepts > self.concepts {
             for row in &mut self.w2c {
