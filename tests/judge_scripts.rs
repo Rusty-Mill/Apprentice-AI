@@ -12,7 +12,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const ALL_SCRIPTS: [&str; 12] = [
+const ALL_SCRIPTS: [&str; 14] = [
     "run.sh",
     "report.sh",
     "prior-run.sh",
@@ -25,6 +25,8 @@ const ALL_SCRIPTS: [&str; 12] = [
     "walls-traced-report.sh",
     "concepts-run.sh",
     "concepts-report.sh",
+    "words-run.sh",
+    "words-report.sh",
 ];
 
 /// A directory this call alone creates (`create_dir` fails if the name is
@@ -166,6 +168,13 @@ fn held_walls_traced_and_concepts_scripts_reach_their_binaries_once_a_block_is_s
         let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "6501")]);
         assert!(
             calls.starts_with("build --release --locked --bin concepts"),
+            "{script}: {calls}"
+        );
+    }
+    for script in ["words-run.sh", "words-report.sh"] {
+        let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "6701")]);
+        assert!(
+            calls.starts_with("build --release --locked --bin words"),
             "{script}: {calls}"
         );
     }

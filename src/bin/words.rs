@@ -1,6 +1,6 @@
 //! Words: watch two-way `Word(u8) <-> Concept` slow associative links form over
 //! a two-world life and evaluate the D103 pinned marks across seed ranges or
-//! shards (card #1191, docs/words, D249, D252, D253). Read-only; off by default.
+//! shards (card #1191, docs/words, D249, D252, D253, D255). Read-only; off by default.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -27,8 +27,8 @@ Multi-seed mode (--from / --seeds, default 101 and 2 smoke; tune on --from 101
 --seeds 10): evaluates the D103 marks (D252) in parallel across seeds
 FROM..FROM+N-1, optionally writing DIR/words.csv. Merge mode (--merge DIR)
 reads DIR/shard-*/words.csv and fails closed on missing or duplicate seeds.
-A card reading is printed only on an allocated 200-seed judging block (none
-allocated yet; D252).";
+A card reading is printed only on an allocated 200-seed judging block
+(6701-6900 allocated to Life::PINNED, unspent; D255).";
 
 /// M1a: honest World 2 macro 2-choice comprehension accuracy, 90% CI bottom >= 0.75 (D252).
 const COMP_BAR: f64 = 0.75;
@@ -41,9 +41,9 @@ const PROD_LIFT_BAR: f64 = 0.20;
 /// M3: World 1 -> World 2 frozen-link comprehension lift over random control, bottom >= 0.10.
 const FROZEN_LIFT_BAR: f64 = 0.10;
 
-/// Allocated 200-seed judging blocks, each locked to its candidate life (D252).
-/// Empty until Nano allocates a fresh block for #1191 (D14, D189).
-const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[];
+/// Allocated 200-seed judging blocks, each locked to its candidate life (D252, D255).
+/// 6701-6900 is allocated to `Life::PINNED` (unspent until its single judge run starts, D255).
+const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[(6701..=6900, Life::PINNED)];
 
 const CSV_HEADER: &str = "\
 seed,concepts,heard_words,comp_honest,comp_random,prod_honest,prod_random,\
@@ -634,6 +634,9 @@ mod tests {
         assert!(parse(&s(&["--contrast", "2.5"])).is_err());
         assert!(parse(&s(&["--contrast", "0.0"])).is_ok());
         assert!(parse(&s(&["--contrast", "1.0"])).is_ok());
+        assert!(parse(&s(&["--from", "6701", "--seeds", "200"])).is_ok());
+        assert!(parse(&s(&["--from", "6701", "--seeds", "2", "--rate", "0.2"])).is_err());
+        assert!(parse(&s(&["--from", "6701", "--seeds", "2", "--contrast", "0.0"])).is_err());
         assert!(parse(&s(&["--cap", "0"])).is_err());
         assert!(parse(&s(&["--merge", "runs", "--from", "101", "--seeds", "1"])).is_err());
         assert!(

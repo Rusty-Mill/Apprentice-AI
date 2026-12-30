@@ -1,4 +1,4 @@
-# Word layer: two-way `Word ↔ Concept` slow links (card #1191, D249, D252, D253)
+# Word layer: two-way `Word ↔ Concept` slow links (card #1191, D249, D252, D253, D255)
 
 Two-way slow associative links between discrete `Word(u8)` nodes and `Concepts`
 units (`#1187`, `D217`–`D220`, `D248`). **Read-only and off by default** (`D1`,
@@ -304,8 +304,10 @@ reading: none (not a whole judging block)
 ```
 
 ## Not done
-Judging on a fresh 200-seed block (requires Nano's direct word, `D14`, `D189`;
-`BLOCKS = &[]` and `.github/judge/{run,report}.sh` stay parked fail-closed per
-`D243`); shared-attention gaze naming (`#1193`); `Person` harness and stateless
+Single 8-shard judging run on allocated fresh 200-seed block **`6701–6900`**
+(`D255`: `(6701..=6900, Life::PINNED)` locked in `src/bin/words.rs` `BLOCKS` and
+held fail-closed `.github/judge/words-{run,report}.sh` added; `.github/judge/{run,report}.sh`
+remain parked fail-closed on `main` per `D243` and `6701–6900` stays unspent until
+triggered on a run-only judge PR, `D14`, `D203`); `Person` harness and stateless
 local frozen-LLM front end (`#1735`); behavioural E1 comprehension + `D239` swap
 test (`#1736`); behavioural E3 out-of-view map navigation (`#1738`, `Q92`).
