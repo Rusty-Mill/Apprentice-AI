@@ -95,6 +95,17 @@ impl Concepts {
         &self.list
     }
 
+    /// Nearest learned concept to `hidden` without recruiting or changing
+    /// counts or centroids (D249, D252); `None` before any concept exists.
+    pub fn nearest(&self, hidden: &[f64]) -> Option<usize> {
+        self.list
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (i, dist(&c.centroid, hidden)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+
     /// Learns from `hidden` at `step`; returns the concept it fell under.
     pub fn win(&mut self, hidden: &[f64], step: u64) -> usize {
         let nearest = self
@@ -623,9 +634,14 @@ mod tests {
     #[test]
     fn recruits_when_far_and_averages_when_near() {
         let mut c = Concepts::new(S);
+        assert_eq!(c.nearest(&[0.0, 0.0]), None);
         assert_eq!(c.win(&[0.0, 0.0], 0), 0);
         assert_eq!(c.win(&[0.2, 0.0], 1), 0);
         assert_eq!(c.win(&[3.0, 0.0], 2), 1);
+        let before = c.list().to_vec();
+        assert_eq!(c.nearest(&[0.15, 0.0]), Some(0));
+        assert_eq!(c.nearest(&[2.8, 0.0]), Some(1));
+        assert_eq!(c.list(), before.as_slice());
         assert!((c.list()[0].centroid[0] - 0.1).abs() < 1e-12);
         assert_eq!(
             (c.list()[0].wins, c.list()[0].born, c.list()[0].last),

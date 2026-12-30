@@ -1,11 +1,11 @@
-# Word layer: two-way `Word ↔ Concept` slow links (card #1191, D249)
+# Word layer: two-way `Word ↔ Concept` slow links (card #1191, D249, D252)
 
-Status: **v1 design (`D249`), docs only (`D212`).** No code built yet and no
-fresh seeds allocated or spent (`D14`, `D189`). When built, the word layer stays
-**off by default** (`D1`, `D30`) so every existing `Apprentice` life,
-`tests/golden.rs`, and `tests/routing.rs` remain bit-for-bit identical. Per
-`D212`, the draft `D103` marks below become formally pinned in `#1191`'s build
-PR before any run (`D13`).
+Two-way slow associative links between discrete `Word(u8)` nodes and `Concepts`
+units (`#1187`, `D217`–`D220`, `D248`). **Read-only and off by default** (`D1`,
+`D30`): `Apprentice`'s existing kind-keyed `told`/`lexicon`, `WorldModel::hear`,
+`Table::today()`, `tests/golden.rs`, and `tests/routing.rs` remain completely
+untouched and byte-identical. No fresh seeds spent; tuned and previewed on spent
+`101–110` only (`D14`).
 
 ## Why
 
@@ -21,7 +21,8 @@ require words whose meaning lives in **learned two-way weights to concept units*
   translator across a discrete `Word(u8)` boundary (no embeddings, no notes file,
   `D146`, `D239`). Inside the brain, `Word(u8)` nodes start blank and earn their
   comprehension (`Word -> Concept`) and production (`Concept -> Word`) meaning
-  solely by co-occurring with `Concepts` (`#1187`, `D217`–`D220`, `D248`).
+  solely by co-occurring with `Concepts` (`#1187`, `Settings::PINNED = { recruit:
+  2.0, cap: 80 }`, `D248`).
 
 ## Scope boundary across `MC` / `M4` (`D148`, `D238`–`D240`, `D249`)
 
@@ -36,129 +37,168 @@ require words whose meaning lives in **learned two-way weights to concept units*
 
 ## Representation and strictly local learning rule (`D2`, `D33`, `D47`, `D147`)
 
-### 1. Discrete inputs and dynamic capacity
-- **Word side:** reuses `crate::body::Word(pub u8)` (`0..=255`, fixed ceiling of
-  `WORDS = 256` per life, `D146`). No strings, token tables, LLM embeddings,
-  `Cell` kinds, or world ids ever enter `Words` (`D16`, `D18`, `D129`, `D147`).
-- **Concept side:** dynamic indices `0..n_concepts` (`n_concepts <= cap`, using
-  `concepts::Settings::PINNED` `recruit = 2.0, cap = 80` without retuning
-  `Concepts`). Whenever `n_concepts` grows, each `w2c[w]` row extends with `0.0`
-  and `c2w` appends `[0.0; 256]` rows (same lazy growth shape as `Clones::add_view`).
-- **Relabel-invariant vocabulary tracking:** `heard: [bool; 256]` plus
-  `heard_order: Vec<Word>` recording distinct words in first-heard order. Every
-  scan or tie-break over candidate words iterates `heard_order` rather than
-  `0u8..=255`, making weights, argmaxes, and forced-choice tie-breaks bit-for-bit
-  invariant under any birth permutation of `Word(u8)` ids (`D147` relabel check).
+1. **Discrete inputs and dynamic capacity:**
+   - **Word side:** reuses `crate::body::Word(pub u8)` (`0..=255`, `WORDS = 256`).
+     No strings, token tables, LLM embeddings, `Cell` kinds, or world ids ever
+     enter `Words` (`D16`, `D18`, `D129`, `D147`).
+   - **Concept side:** dynamic indices `0..n_concepts` (`<= cap = 80`), lazily
+     growing `w2c[w]` columns and `c2w` rows with `0.0` as `Concepts` recruits.
+   - **Relabel-invariant vocabulary tracking:** `heard: [bool; 256]` plus
+     `heard_order: Vec<Word>` recording distinct words in first-heard order. Every
+     scan or tie-break over candidate words iterates `heard_order` rather than
+     `0u8..=255`, making weights, argmaxes, and forced-choice tie-breaks bit-for-bit
+     invariant under any birth permutation of `Word(u8)` ids (`D147` relabel check).
+2. **Concept activity and optional eligibility trace:**
+   - Default `decay = 0.0`: winner-take-all `a_c = 1.0` on `id = Concepts::win`,
+     `0.0` on `c != id` (`D217`).
+   - Optional `decay in (0.0, 1.0)` (`D47` local trace shape for 1–k step offsets
+     in `#1193`/`#1735`): `trace[c] *= decay`, `trace[id] = 1.0`, entries `< 0.05`
+     zeroed, `a_c = trace[c] / sum_k trace[k]`.
+3. **Pre-gated two-way slow delta updates (`Settings { rate, decay }`):**
+   - **Silent step (`heard == None`):** only `trace` updates; **no weights move**.
+   - **Spoken step (`heard == Some(Word(w))`):**
+     - Comprehension (`Word -> Concept`, row `w` only):
+       `w2c[w][c] += rate * (a_c − w2c[w][c])` for `c in 0..n_concepts`.
+     - Production (`Concept -> Word`, pre-gated by `a_c`):
+       `c2w[c][w'] += (rate * a_c) * (1_{w' == w} − c2w[c][w'])` for `c` with
+       `a_c > 0.0` and `w' in 0..256` (pre-gating by `a_c` stops high-base-rate
+       `Wall`/`Empty` steps from erasing `Food` concepts' `c2w` rows).
 
-### 2. Concept activity and optional eligibility trace
-- Default `decay = 0.0`: winner-take-all `a_c = 1.0` on `id = Concepts::win`,
-  `0.0` on `c != id` (matching `Concepts`'s own WTA rule, `D217`).
-- Optional `decay in (0.0, 1.0)` (for 1–k step offsets between percept and
-  utterance in `#1193`/`#1735`, reusing `D47`'s local trace shape):
-  `trace[c] *= decay`, `trace[id] = 1.0`, entries `< 0.05` zeroed, and
-  `a_c = trace[c] / sum_k trace[k]`.
+## Run
 
-### 3. Pre-gated two-way slow delta updates (`Settings { rate, decay }`)
-- **Silent step (`heard == None`):** only `trace` updates; **no weights move**.
-  Spoken associations persist across silent wandering and across world changes
-  instead of decaying toward background base rates.
-- **Spoken step (`heard == Some(Word(w))`):**
-  1. If `!heard[w]`, set `heard[w] = true` and push `Word(w)` to `heard_order`.
-  2. **Comprehension (`Word -> Concept`, row `w` only):**
-     ```text
-     for c in 0..n_concepts:
-         w2c[w][c] += rate * (a_c - w2c[w][c])
-     ```
-     Row `w` tracks an exponential moving distribution `P(concept c | word w)`
-     (summing to `1.0` after the first hearing since `sum_c a_c == 1.0`; unheard
-     words keep all-zero rows).
-  3. **Production (`Concept -> Word`, pre-gated by `a_c`):**
-     ```text
-     for c in 0..n_concepts where a_c > 0.0:
-         let eff = rate * a_c;
-         for w' in 0..256:
-             let target = if w' == w { 1.0 } else { 0.0 };
-             c2w[c][w'] += eff * (target - c2w[c][w'])
-     ```
-     Row `c` tracks `P(word w' | concept c)`. Because the update is pre-gated by
-     `a_c`, steps where `Wall` or `Empty` concepts win (`~90%` of random or
-     foraging steps) never depress or overwrite `Food` concepts' `c2w` rows.
+Single-seed export:
+```sh
+cargo run --release --bin words -- --seed 101 [--rate R] [--decay D] [--out DIR]
+```
+writes `runs/words/words.json` (per-word learned concept links and World 2 probe
+scores) and prints a summary table.
 
-**Locality (`QA.md` § Learners):** every directional synapse `(w -> c)` or
-`(c -> w')` reads only its own pre-synaptic activity (`1` for spoken `w`, `a_c`
-for concept `c`), its own post-synaptic target (`a_c` or `1_{w' == w}`), and its
-own weight. No error signal or backward message crosses layers or units (`D2`,
-`D33`; `Q11` not triggered).
+Multi-seed evaluation and shard aggregation (`D252`):
+```sh
+cargo run --release --bin words -- --from 101 --seeds 2               # smoke
+cargo run --release --bin words -- --from 101 --seeds 10 --out DIR    # tuning preview + CSV
+cargo run --release --bin words -- --merge DIR --from F --seeds 200   # fail-closed shard merge
+```
 
-## Module interface and downstream seam (`src/words.rs`, `Q92`)
+## Marks (pinned before any run, D13, D103, D212, D249, D252)
 
-- In `src/concepts.rs`: add a pure read-only lookup
-  `Concepts::nearest(&self, hidden: &[f64]) -> Option<usize>` returning the
-  nearest existing centroid (no recruitment, no count or centroid mutation).
-- In `src/words.rs`: keep `Words` decoupled from `Observation`, `Action`, `Pos`,
-  and `Memory`:
-  - `Words::step(&mut self, winner: usize, n_concepts: usize, heard: Option<Word>)`
-  - `Words::comprehend(&self, word: Word) -> Option<&[f64]>` (`None` if `!heard(word)`)
-  - `Words::match_concept(&self, word: Word, id: usize) -> f64` and
-    `Words::match_activity(&self, word: Word, activity: &[f64]) -> f64`
-  - `Words::word_scores(&self, activity: &[f64]) -> Vec<(Word, f64)>` (in `heard_order`)
-  - `Words::produce(&self, activity: &[f64]) -> Option<Word>` (`argmax` over
-    `heard_order` when max score `> 0.0`, else `None` — can emit only heard words,
-    `D147`)
-  - `Words::produce_forced(&self, activity: &[f64], rng: &mut Rng) -> Option<Word>`
-    (breaks exact ties uniformly across `heard_order` max-scorers so `zero_all`
-    hits exact `1 / heard_count` chance)
-  - Grounding & transfer hooks: `zero_word(&mut self, word: Word)` (`D147`
-    single-word lesion, sparing shared concepts and other words),
-    `zero_all(&mut self)` (`D147` leak control), `clear(&mut self)` (`D115`
-    future `W` wipe arm).
+Watched two-world life matching `#1187` (`first = 3,000` in World 1 on `seed`,
+`new = 1,000` in World 2 on `seed + 10,000`, `RandomAgent`, physics net,
+`concepts::Settings::PINNED` `recruit = 2.0, cap = 80`). Four offline view
+categories (`Food`, `Wall`, `Hazard`, `Empty`/all-empty; `Words` never sees cells
+or categories, `D16`) mapped per seed via `Rng::new(seed ^ VOCAB_SALT)` to 4
+distinct `Word(u8)` symbols (reserving an unspoken `Word` outside the 4). Paired
+per seed against a **random-speaker control** whose World 1 and World 2 utterance
+streams are Fisher-Yates shuffled within each world (`Rng::new(seed ^
+RANDOM_SPEAKER_SALT)` — exact same words and per-world word counts at random,
+`D147`).
 
-**Downstream seam (`#1193`, `#1736` E1, `#1738` E3 / `Q92`):**
-- **Sight (`#1193`, `#1736` E1):** probe `Net::hidden` on the attended or
-  candidate-step view + `Concepts::nearest` → `Words::match_concept(word, id)`.
-- **Memory out of view (`#1738` E3, `Q92`):** with **no** built-in
-  `Concept -> Cell` or `Word -> Cell` table (`D147`), the planner can score
-  remembered map squares against `Words::comprehend(food_word)` either by
-  **(a)** recording episodic winning concept-id tag(s) on visited/viewed map
-  squares in `Memory` (`Q92` interim lead), or **(b)** probing
-  `Net::hidden` + `Concepts::nearest` over remembered 3×3 map belief
-  neighbourhoods (`physics::map_predicts` shape). `Words` supports both unchanged.
+Settled World 2 (`steps 3,000..4,000`) probes map each World 2 step's `hidden_t`
+via read-only `Concepts::nearest`, macro-averaged equally across present categories
+so majority `Wall` (`~64%`) cannot mask `Food` (`~2–3%`) (`Food`, `Wall`, and
+prequential World 2 scores reported alongside). Every mark maps to a mutually
+exclusive, exhaustive `Met` / `Unclear` / `Missed` verdict (`90%` intervals, `D12`,
+`D103`):
 
-## Draft marks and judging plan (`D103`, `D212` — to be pinned in build PR)
+1. **M1 comprehension (`M1 = worst(M1a, M1b)`):** per present category `k` with
+   `>= 1` non-`k` World 2 distractor, each target step is paired deterministically
+   (`Rng::new(seed ^ PROBE_SALT)`) with a distractor step (`1.0` if
+   `match_concept(vocab[k], c_target) > match_concept(vocab[k], c_distract)`, `0.0`
+   if `<`, `0.5` if `|diff| <= 1e-12`; chance `0.50`):
+   - **M1a honest accuracy (`>= 0.75`):** `Interval::mean(&comp_honest).at_least(0.75)`.
+   - **M1b lift over random speaker (`>= +0.15`):** paired `comp_honest − comp_random`,
+     `Interval::mean(&comp_lift).at_least(0.15)`.
+2. **M2 production (`M2 = worst(M2a, M2b)`):** per World 2 step of category `k`,
+   `1.0` if `produce_concept(c_t) == Some(vocab[k])` else `0.0` (4-word chance `0.25`):
+   - **M2a honest accuracy (`>= 0.55`):** `Interval::mean(&prod_honest).at_least(0.55)`.
+   - **M2b lift over random speaker (`>= +0.20`):** paired `prod_honest − prod_random`,
+     `Interval::mean(&prod_lift).at_least(0.20)`.
+3. **M3 World 1 → World 2 frozen transfer (`>= +0.10`, `D151`):** snapshotting
+   `(concepts_w1, frozen_w1)` at `step = 3,000` (zero World 2 concept or word
+   updates), paired comprehension lift `frozen_honest − frozen_random` across
+   World 2 clears `Interval::mean(&frozen_lift).at_least(0.10)`.
+4. **M4 grounding invariants (`D147`, deterministic `n/n` → `Met`, `< n` → `Missed`):**
+   per seed, all four hold simultaneously:
+   - *Relabel:* bijective birth permutation of `Word(u8)` yields bit-identical
+     (`f64::to_bits`) honest comprehension and production scores.
+   - *Single-word lesion:* `zero_word(vocab[Food])` zeroes `vocab[Food]` links
+     (`match_concept == 0.0` and `0` `vocab[Food]` emissions across all concepts;
+     World 2 `Food` comprehension `0.50` within `1e-12` and production `0.0` when
+     present) while leaving all non-lesioned weights and `Wall`/`Hazard`/`Empty`
+     comprehension bit-identical (`f64::to_bits`) and non-lesioned production
+     non-degraded (`prod_after + 1e-12 >= prod_before`).
+   - *Unheard word:* an unspoken `Word` returns `!heard`, `comprehend == None`, and
+     `0` emissions across all concepts.
+   - *Leak control:* `zero_all()` drops macro comprehension to `0.50` (`±1e-12`),
+     `produce` to `None` (`0.0`), and 400 balanced `produce_forced` draws
+     (`Rng::new(seed ^ LEAK_SALT)`) to within `±0.10` of `1 / heard_count`.
+5. **M5 watched/off bit-identity (`D30`, deterministic `n/n` → `Met`, `< n` → `Missed`):**
+   per seed, watched `(Net, Concepts, Words)` matches unwatched `concepts::life`
+   bit-for-bit (`f64::to_bits`) on `Net::params()` and `Concepts::list()`, and
+   `tests/golden.rs` and `tests/routing.rs` are unchanged.
 
-Watched two-world life (`first = 3,000` on `seed`, `new = 1,000` on
-`seed + 10,000`, `concepts::Settings::PINNED` `recruit = 2.0, cap = 80`), paired
-per seed against a **random-speaker control** (same word frequencies emitted at
-random on its own `seed ^ salt` `Rng` stream so `Sim` draws stay untouched, `D51`,
-`D147`):
+**Overall reading (`D103` strict precedence, printed only on an allocated 200-seed
+judging block):**
+1. `M5 == Missed` or `M4 == Missed` → **Missed** (`regression or grounding bug, stop`).
+2. `M4 == Met` and `M5 == Met`, and any of `M1`, `M2`, `M3` `== Missed` → **Missed**
+   (`fix the piece, D151; stays off by default`).
+3. `M4 == Met` and `M5 == Met`, none `Missed`, and any of `M1`, `M2`, `M3`
+   `== Unclear` → **Unclear**.
+4. `M1`–`M5` all `Met` → **Met** (`passes comprehension, production, transfer,
+   grounding and bit-identity; stays off by default, D1`).
 
-1. **M1 comprehension (`Word -> Concept`):** on held-out 2-choice probes (target
-   view with named kind vs distractor view without it, scored via `Concepts::nearest`
-   and `Words::match_concept`), honest accuracy clears its pinned bar (`90%` CI
-   via `Interval::mean`, e.g. `>= 0.80` matching `D145` E1 against `0.50` chance)
-   **and** paired `honest − random` clears `> 0`.
-2. **M2 production (`Concept -> Word`):** on probes of each named category,
-   `Words::produce` matches the speaker's `Word` above its pinned bar (e.g.
-   `>= 0.70` matching `D145` E2) **and** paired `honest − random` clears `> 0`,
-   reporting `Food` and `Wall` separately so majority `Wall` cannot mask `Food`.
-3. **M3 World 1 → World 2 retention/transfer (`D151`):** evaluating links frozen
-   at `step = 3,000` on World 2 (`3,000..4,000`) probes without re-teaching beats
-   the random-speaker control (`90%` CI `> 0`), alongside continued-learning
-   World 2 scores.
-4. **M4 grounding invariants (`D147`, deterministic `n/n`):**
-   - *Relabel:* permuting the speaker's `kind -> Word(u8)` map at birth produces
-     bit-identical comprehension and production scores (`f64::to_bits`).
-   - *Single-word lesion:* `zero_word(w_food)` drops `Food` comprehension (`<= 0.55`)
-     and production (`0.0`) to chance/zero while non-lesioned words stay unchanged.
-   - *Unheard word:* `Word(250)` never spoken returns `comprehend == None` and is
-     never emitted by `produce`.
-   - *Leak control:* `zero_all()` drops 2-choice comprehension to chance
-     (`[0.45, 0.55]`) and `produce_forced` to `1 / heard_count` chance.
-5. **M5 watched/off byte-identity (`D30`):** per seed, `Net::params()` and
-   `Concepts::list()` match bit-for-bit (`f64::to_bits`) with and without `Words`
-   attached, and `tests/golden.rs` is unchanged.
+## Tuning on spent seeds 101–110 (disclosed; no verdict)
 
-**Seeds (`D13`, `D14`, `D189`):** smoke on spent `101–102`; tune `Settings.rate`
-(e.g. `{0.02, 0.05, 0.10}` at `decay = 0.0`) on spent `101–110` only (every row
-disclosed, no verdict); `BLOCKS = &[]` and `.github/judge/{run,report}.sh` stay
-parked fail-closed (`D243`) until Nano directly approves a fresh 200-seed block.
+Pre-registered `rate × decay` grid on spent seeds `101–110` (`first = 3,000`,
+`new = 1,000`, `concepts::Settings::PINNED` `recruit = 2.0, cap = 80`; pick rule:
+require `M4` and `M5` `10/10`, then maximize `min(mean(comp_lift), mean(prod_lift),
+mean(frozen_lift))`, ties broken toward slower `rate` and `decay = 0.0`, `D252`):
+
+| `rate` | `decay` | `M1a` comp `[90%]` | `M1b` comp lift `[90%]` | `M2a` prod `[90%]` | `M2b` prod lift `[90%]` | `M3` W1→W2 frozen lift `[90%]` | `min` lift | `M4` / `M5` |
+|--:|--:|---|---|---|---|---|--:|---|
+| **`0.02`** | **`0.0`** | +0.785 [+0.726, +0.845] -> unclear | +0.263 [+0.192, +0.334] -> met | +0.464 [+0.433, +0.494] -> missed | +0.191 [+0.143, +0.240] -> unclear | +0.095 [+0.041, +0.149] -> unclear | **`+0.095`** | `10/10` / `10/10` |
+| `0.05` | `0.0` | +0.782 [+0.723, +0.841] -> unclear | +0.269 [+0.198, +0.340] -> met | +0.490 [+0.446, +0.533] -> missed | +0.212 [+0.168, +0.256] -> unclear | +0.094 [+0.039, +0.150] -> unclear | `+0.094` | `10/10` / `10/10` |
+| `0.1` | `0.0` | +0.786 [+0.734, +0.837] -> unclear | +0.275 [+0.211, +0.339] -> met | +0.485 [+0.445, +0.525] -> missed | +0.199 [+0.164, +0.235] -> unclear | +0.089 [+0.038, +0.140] -> unclear | `+0.089` | `10/10` / `10/10` |
+| `0.2` | `0.0` | +0.777 [+0.726, +0.829] -> unclear | +0.266 [+0.201, +0.331] -> met | +0.494 [+0.444, +0.544] -> missed | +0.202 [+0.166, +0.237] -> unclear | +0.088 [+0.032, +0.143] -> unclear | `+0.088` | `10/10` / `10/10` |
+| `0.02` | `0.5` | +0.766 [+0.718, +0.814] -> unclear | +0.241 [+0.186, +0.295] -> met | +0.464 [+0.433, +0.494] -> missed | +0.184 [+0.138, +0.231] -> unclear | +0.077 [+0.019, +0.135] -> unclear | `+0.077` | `10/10` / `10/10` |
+
+Chosen (`D252`): **`Settings::PINNED = Settings { rate: 0.02, decay: 0.0 }`**
+(`min` lift `+0.095`, `M4` grounding `10/10`, `M5` bit-identity `10/10`).
+
+10-seed tuning preview for `Life::PINNED` (`--from 101 --seeds 10`, spent seeds
+only, no verdict, `D14`, `D252`):
+
+```
+Life { concepts: Settings { recruit: 2.0, cap: 80 }, words: Settings { rate: 0.02, decay: 0.0 }, first: 3000, new: 1000 }, seeds Some(101)..=Some(110)
+ seed  units  compH  compR   liftC  prodH  prodR   liftP  frozH  frozR  foodC  foodP  gnd  id
+  101     80  0.871  0.512  +0.359  0.553  0.250  +0.303  0.726  0.535  0.839  0.000   ok  ok
+  102     80  0.768  0.515  +0.253  0.529  0.250  +0.279  0.673  0.456  0.773  0.000   ok  ok
+  103     80  0.561  0.529  +0.033  0.393  0.259  +0.134  0.606  0.485  0.547  0.000   ok  ok
+  104     80  0.867  0.481  +0.385  0.421  0.156  +0.265  0.687  0.542  0.840  0.000   ok  ok
+  105     80  0.883  0.508  +0.375  0.497  0.499  -0.002  0.455  0.547    -      -     ok  ok
+  106     80  0.761  0.458  +0.303  0.521  0.250  +0.271  0.643  0.562  0.669  0.000   ok  ok
+  107     80  0.750  0.551  +0.199  0.454  0.250  +0.204  0.679  0.498  0.750  0.000   ok  ok
+  108     80  0.633  0.583  +0.050  0.384  0.250  +0.134  0.572  0.644  0.816  0.000   ok  ok
+  109     80  0.852  0.608  +0.244  0.432  0.250  +0.182  0.583  0.501  0.833  0.000   ok  ok
+  110     80  0.906  0.476  +0.429  0.452  0.309  +0.142  0.684  0.582  0.875  0.000   ok  ok
+marks (preview, not a verdict):
+  M1a comprehension >= 0.75:             +0.785 [+0.726, +0.845] -> unclear
+  M1b comp lift vs random >= 0.15:       +0.263 [+0.192, +0.334] -> met
+  M1  comprehension combined (worst):    unclear
+  M2a production >= 0.55:                +0.464 [+0.433, +0.494] -> missed
+  M2b prod lift vs random >= 0.20:       +0.191 [+0.143, +0.240] -> unclear
+  M2  production combined (worst):       missed
+  M3  W1->W2 frozen comp lift >= 0.10:   +0.095 [+0.041, +0.149] -> unclear
+  M4  D147 grounding checks (4/4):       10/10 -> met
+  M5  watched bit-identical (D30):       10/10 -> met
+reported (not scored): random comp 0.522, random prod 0.272; frozen comp 0.631 vs random 0.535; prequential W2 comp 0.781 prod 0.470
+reported by kind: Food comp 0.771 prod 0.000; Wall comp 0.725 prod 0.862
+reading: none (not a whole judging block)
+```
+
+## Not done
+Judging on a fresh 200-seed block (requires Nano's direct word, `D14`, `D189`;
+`BLOCKS = &[]` and `.github/judge/{run,report}.sh` stay parked fail-closed per
+`D243`); shared-attention gaze naming (`#1193`); `Person` harness and stateless
+local frozen-LLM front end (`#1735`); behavioural E1 comprehension + `D239` swap
+test (`#1736`); behavioural E3 out-of-view map navigation (`#1738`, `Q92`).
