@@ -274,6 +274,7 @@ impl Crier {
 
 /// The learner: acts on its own learned model, valence and volatility.
 /// Phase 2 and 3 use [`PredictiveCoding`]; phase 4 a [`crate::memory::Memory`].
+#[derive(Clone)]
 pub struct Apprentice<M = PredictiveCoding> {
     model: M,
     drives: Drives,
@@ -314,6 +315,9 @@ pub struct Apprentice<M = PredictiveCoding> {
     /// The warmth learner (docs/fire, Q44); `None`, the default, ignores
     /// the warmth sense. Not on a route yet.
     heat: Option<Heat>,
+    /// Transient 1-step directional word pull (docs/e1, D260, D261); `None`
+    /// by default, consumed on the next `choose` with zero arithmetic when `None`.
+    dir_bonus: Option<[f64; 4]>,
 }
 
 /// Meaning of a word on its first check, before what was seen is learned.
@@ -350,6 +354,7 @@ impl<M: WorldModel> Apprentice<M> {
             curious: None,
             hippo: None,
             heat: None,
+            dir_bonus: None,
         }
     }
 
@@ -373,6 +378,7 @@ impl<M: WorldModel> Apprentice<M> {
         self.last_seen.clear();
         self.pending = None;
         self.goal = None;
+        self.dir_bonus = None;
         self.surprise = 0.0;
         self.told.clear();
         self.lexicon.clear();
@@ -415,6 +421,12 @@ impl<M: WorldModel> Apprentice<M> {
     pub fn routed(mut self, table: Table) -> Self {
         self.table = Some(table);
         self
+    }
+
+    /// Sets a transient 1-step directional bonus over [`Dir::ALL`] for the
+    /// next action choice only (docs/e1, D260, D261); cleared when `choose` runs.
+    pub fn set_dir_bonus(&mut self, bonus: [f64; 4]) {
+        self.dir_bonus = Some(bonus);
     }
 
     /// The same apprentice, its regions waking by `stages` (docs/staging,
@@ -760,6 +772,7 @@ impl<M: WorldModel> Apprentice<M> {
                 .as_ref()
                 .map_or(0.0, |h| worth(f(h, at) / d.scale))
         };
+        let dir_bonus = self.dir_bonus.take();
         let mut options = vec![
             (
                 Action::Rest,
@@ -781,6 +794,10 @@ impl<M: WorldModel> Apprentice<M> {
                 None => (worth(self.valence.enter[target] / d.scale), None),
             };
             let value = value + warm(Heat::entering, obs.offset.step(dir));
+            let value = match dir_bonus {
+                Some(b) => value + b[i],
+                None => value,
+            };
             options.push((Action::Move(dir), Tried::Enter(target), value, goal));
         }
         if let Some(c) = self.crier.as_ref().filter(|_| self.carries(Route::Cry)) {

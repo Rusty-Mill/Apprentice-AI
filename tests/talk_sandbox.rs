@@ -9,6 +9,7 @@ use std::io::Cursor;
 use std::time::{Duration, Instant};
 
 use apprentice::dials::Dials;
+use apprentice::e1::{Life as E1Life, inspect_with_translators};
 use apprentice::talk::{
     DEADLINE, LivePerson, LocalLlmTranslator, TalkSession, TranslateError, WordTable, translate_in,
     translate_out,
@@ -105,4 +106,23 @@ Here is empty.
         translate_out(&llm_b, table.token(food_w).unwrap()).expect("render B"),
         "it is food"
     );
+}
+
+#[test]
+fn e1_d239_two_subprocess_llm_swap_and_zero_all_leak_hold() {
+    let llm_a = LocalLlmTranslator::launch(&stub_cmd("good"), DEADLINE).expect("launch A");
+    let llm_b = LocalLlmTranslator::launch(&stub_cmd("alt"), DEADLINE).expect("launch B");
+    let life = E1Life {
+        first: 600,
+        new: 200,
+        ..E1Life::PINNED
+    };
+    let report = inspect_with_translators(101, life, &llm_a, &llm_b).expect("subprocess swap E1");
+    assert!(
+        report.row.acc_swapped >= 0.85,
+        "expected subprocess-swapped E1 accuracy >= 0.85, got {}",
+        report.row.acc_swapped
+    );
+    assert!(report.row.swapped_leak_ok, "swapped zero_all leak failed");
+    assert!(report.row.grounded, "D147 grounding failed");
 }

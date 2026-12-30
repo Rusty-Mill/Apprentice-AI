@@ -15,6 +15,7 @@ pub mod completion;
 pub mod concepts;
 pub mod curiosity;
 pub mod dials;
+pub mod e1;
 pub mod episode;
 pub mod eprop;
 pub mod experiment;
