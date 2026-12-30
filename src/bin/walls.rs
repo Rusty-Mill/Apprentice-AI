@@ -4,17 +4,19 @@
 
 use std::process::ExitCode;
 
+use apprentice::clones::Trace;
 use apprentice::judge::{Interval, JudgeError, Verdict};
 use apprentice::walls::{Life, Marks, Walled, live_seeds};
 
 const USAGE: &str = "\
 usage: walls [--from SEED] [--seeds N] [--turning S] [--walking S] [--walls S]
              [--clones C] [--recruit R] [--persist P] [--jitter J] [--cap N]
-             [--out DIR] | --merge DIR --from F --seeds 200
+             [--trace DECAY [--floor F]] [--out DIR]
+       walls --merge DIR --from F --seeds 200
 
 Seeds FROM..FROM+N-1 (default 101..102, smoke; tune on --from 201 --seeds 10).
 Prints each seed, then the marks. A reading is printed only for the judging
-blocks 3501..3700 (pinned life, spent) and 5501..5700 (--cap 100, D217).";
+blocks 3501..3700 (pinned life, spent) and 5501..5700 (--cap 100, D217, spent).";
 
 const PASS_ONE: f64 = 0.95;
 const PASS_TWO: f64 = 0.90;
@@ -60,6 +62,7 @@ struct Args {
 fn parse(args: &[String]) -> Result<Args, String> {
     let (mut from, mut n) = (101_u64, 2_u64);
     let mut life = Life::PINNED;
+    let (mut trace_decay, mut trace_floor): (Option<f64>, Option<f64>) = (None, None);
     let (mut out, mut merge) = (None, None);
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -78,8 +81,23 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--out" => out = Some(value.clone()),
             "--merge" => merge = Some(value.clone()),
             "--cap" => life.cap = Some(value.parse().map_err(|_| bad())?),
+            "--trace" => trace_decay = Some(value.parse().map_err(|_| bad())?),
+            "--floor" => trace_floor = Some(value.parse().map_err(|_| bad())?),
             _ => return Err(format!("unknown flag {flag}")),
         }
+    }
+    if trace_floor.is_some() && trace_decay.is_none() {
+        return Err("--floor requires --trace".into());
+    }
+    if let Some(decay) = trace_decay {
+        if !decay.is_finite() || !(0.0..=1.0).contains(&decay) {
+            return Err("--trace decay must be finite and in 0.0..=1.0".into());
+        }
+        let floor = trace_floor.unwrap_or(0.0);
+        if !floor.is_finite() || floor < 0.0 {
+            return Err("--floor must be finite and >= 0.0".into());
+        }
+        life.trace = Some(Trace { decay, floor });
     }
     if life.clones == 0 || n == 0 {
         return Err("--clones and --seeds must be at least 1".into());
@@ -365,6 +383,33 @@ mod tests {
         let ok = parse(&args(&["--from", "5501", "--seeds", "25", "--cap", "100"])).unwrap();
         assert_eq!(ok.life, Life::CAPPED);
         assert!(parse(&args(&["--from", "3501", "--seeds", "25", "--cap", "100"])).is_err());
+        assert!(
+            parse(&args(&[
+                "--from", "5501", "--seeds", "25", "--cap", "100", "--trace", "1.0"
+            ]))
+            .is_err(),
+            "spent 5501..=5700 block must refuse --trace overrides"
+        );
+        assert!(
+            parse(&args(&[
+                "--from", "3501", "--seeds", "25", "--trace", "1.0"
+            ]))
+            .is_err(),
+            "spent 3501..=3700 block must refuse --trace overrides"
+        );
+    }
+
+    #[test]
+    fn trace_and_floor_flags_validate_bounds_and_pairing() {
+        assert!(parse(&args(&["--floor", "0.0001"])).is_err());
+        assert!(parse(&args(&["--trace", "1.5"])).is_err());
+        assert!(parse(&args(&["--trace", "-0.1"])).is_err());
+        assert!(parse(&args(&["--trace", "1.0", "--floor", "-0.01"])).is_err());
+        let ok = parse(&args(&[
+            "--from", "201", "--seeds", "10", "--cap", "100", "--trace", "1.0", "--floor", "0.0001",
+        ]))
+        .unwrap();
+        assert_eq!(ok.life, Life::TRACED);
     }
 
     #[test]

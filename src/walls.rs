@@ -6,7 +6,7 @@
 //! C, and frozen copies after B and after C take a fixed turning test and
 //! walking test, to see whether walls cost earlier skills. Pure; no I/O.
 
-use crate::clones::{Clones, Settings};
+use crate::clones::{Clones, Settings, Trace};
 use crate::facing::{Driver, FEATURES, LONG_STARE, SIDES, Stage, TOUCH, World, nearest};
 
 /// One run's settings, shared by every seed.
@@ -28,6 +28,8 @@ pub struct Life {
     pub jitter: f64,
     /// Row-sum cap that fades old counts (`Clones::with_cap`); `None` as pinned.
     pub cap: Option<f64>,
+    /// Same-heading view-change eligibility trace (`Clones::with_trace`, card #1983, D247).
+    pub trace: Option<Trace>,
 }
 
 impl Life {
@@ -43,6 +45,7 @@ impl Life {
         persist: 1.0,
         jitter: 0.001,
         cap: None,
+        trace: None,
     };
 
     /// The candidate after D160 (D217): the pinned life with the row-sum
@@ -51,6 +54,13 @@ impl Life {
     pub const CAPPED: Life = Life {
         cap: Some(100.0),
         ..Life::PINNED
+    };
+
+    /// Card #1983 candidate (D247): `Life::CAPPED` plus the same-heading
+    /// view-change eligibility trace tuned on spent 201-210.
+    pub const TRACED: Life = Life {
+        trace: Some(Trace::TUNED),
+        ..Life::CAPPED
     };
 }
 
@@ -150,7 +160,9 @@ pub(crate) fn learner(life: &Life, world: &World, seed: u64) -> Clones {
         persist: life.persist,
         jitter: life.jitter,
     };
-    Clones::new(settings, seed ^ 0x5eed).with_cap(life.cap)
+    Clones::new(settings, seed ^ 0x5eed)
+        .with_cap(life.cap)
+        .with_trace(life.trace)
 }
 
 /// Learns online for `steps` steps from `sense`, as a phase of [`live`]

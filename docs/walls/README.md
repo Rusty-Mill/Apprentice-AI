@@ -277,3 +277,114 @@ Run 51085080595 (PR #121), capped clone learner, 200 of 200 seeds merged.
 
 Reading: walls not learned. Marks 1 and 2 were 0/200 at D160. Seeds 5501-5700
 are spent; the run is frozen at head 9e8d537.
+
+## Place loss across edge bumps: same-heading eligibility trace (card #1983, D247)
+
+### Diagnosis on spent seeds 201–210
+
+Instrumenting `Life::CAPPED` (`cap = 100`) across the last 20,000 scored steps
+of Phase C on spent tuning seeds 201–210 (`N = 200,000` scored steps, `6,742`
+errors, steady-state one-ahead `95.94%–97.79%`, mean `96.63%` — which under a
+100-step Binomial window matches D225's `177/200 = 88.5%` pass share):
+
+- `Centre -> Turn`, `Centre -> Forward (open)`, and `SideBox -> Forward (to Centre)`:
+  `44,467` steps, **`100.00%`** (`0` errors).
+- `Centre -> Forward (wall bump)` and `SideBox -> Forward (edge bump)`:
+  `48,716` steps, **`99.76%`** (`116` errors, `1.7%` of all errors).
+- `SideBox -> Turn` **before** any edge bump in that visit:
+  `17,690` steps, **`99.95%`** (`9` errors, `0.1%` of all errors).
+- `SideBox -> Turn` **after** an edge bump (`+ >= 1 Still`: `80,190` steps,
+  `93.13%`, `5,507` errors = `81.7%`; `+ 0 Stills`: `8,937` steps, `87.58%`,
+  `1,110` errors = `16.5%`): **`98.2%` (`6,617 / 6,742`) of all errors**, with
+  **`79.8%` (`5,378 / 6,742`)** inside the unwalled look-alike box (`80.66%`
+  vs `98.42%` in East/West), and 14 of the 15 last-100-window misses on failing
+  seeds 204 (7/7) and 206 (7/8).
+
+Cause: in Phase B (walls down), `Forward` into dark keeps `view == last`,
+preserving `self.tag` and diagonal clone persistence. In Phase C (walls up), an
+edge bump jumps `V_dark_plain -> V_dark_bump`, and 75% of the time (`STARE_END =
+0.25`) the next step is `Still`, which resets `bumped = false` and bounces back
+`V_dark_bump -> V_dark_plain` at the same ring heading. With a 1-step `Tag`,
+that bounce-back consumes `V_dark_plain --Forward--> V_dark_bump` before a turn
+tests place, collapsing all open boxes onto whichever clone of `V_dark_bump`
+first learned `Still -> V_dark_plain`, while repeated `cap = 100` rescaling
+drives unused clone columns toward `0`.
+
+### Local mechanism (`Clones::with_trace`, off by default, D247)
+
+`Clones::with_trace(Option<Trace>)` (`Trace { decay, floor }`), `None` by
+default (`Life::PINNED`, `Life::CAPPED`, `hold`, `retention`, `hippo`, and
+ringless `ring == 0` worlds stay bit-for-bit identical, D1, D30; ruled strictly
+local under D2, D8, D33, `QA.md` § Learners):
+
+- On a view change `from_view --m_0--> tag_view` (`ring > 0`), records a
+  synapse-local trace `(from_view, belief, m_0, tag_view, weight = 1.0)`
+  (cleared on `Clones::cut` and when the active sensory ring unit changes).
+- On an immediate same-ring bounce-back (`view == from_view` with the same ring
+  unit; no motor is labelled still, D8), defers scoring and decays
+  `weight *= decay` (kept while `weight >= 0.05`).
+- On any other same-ring exit `(motor, view)`, scores each clone `j` of
+  `tag_view` strictly from `j`'s own outgoing row `forecast_of(j, motor, view)`
+  with within-view subtractive + divisive lateral contrast `s_j − min_c s_c`
+  across `tag_view`'s clones, updates `counts[m_0]` scaled by `weight`, and
+  keeps rescaled entries under `cap` at `>= floor` (`floor > 0.0`).
+
+### Tuning on spent seeds 201–210 (disclosed; no verdict)
+
+Every candidate tried on spent tuning seeds `201–210` (`A = 20,000`, `B =
+400,000`, `C = 400,000`, D40 base settings `clones = 16, recruit = 5.0,
+persist = 1.0, jitter = 0.001`, Marks 1–4 unrecast; `one10k` / `two10k` are
+mean accuracies over the last 10,000 scored steps of C):
+
+| Variant tried (spent 201–210) | Mark 1 | Mark 2 | min (`one100`, `two100`) | `one10k` (min) | `two10k` | Walking drop [90%] |
+|---|---|---|---|---|---|---|
+| `Life::CAPPED` baseline (`cap = 100`, no trace) | 10/10 | 8/10 | (0.92, 0.90) | 0.9662 (0.9594) | 0.9613 | +0.027 [+0.020, +0.034] held |
+| `cap = 100`, `floor = 1e-4` only | 10/10 | 8/10 | (0.92, 0.90) | 0.9655 (0.9592) | 0.9605 | +0.029 [+0.021, +0.036] held |
+| `cap = 100`, `floor = 1e-3` only | 10/10 | 9/10 | (0.92, 0.90) | 0.9625 (0.9544) | 0.9570 | +0.035 [+0.025, +0.045] held |
+| 1-step `Tag` + `subtract_min`, `cap = 100, floor = 1e-4` | 10/10 | 9/10 | (0.94, 0.92) | 0.9684 (0.9619) | 0.9634 | +0.035 [+0.026, +0.044] held |
+| Surprise-scaled cap `80..500`, `floor = 1e-4` | 10/10 | 6/10 | (0.92, 0.90) | 0.9529 (0.9424) | 0.9474 | +0.051 [+0.041, +0.062] unclear |
+| Same-ring slot prior `0.5`, `cap = 100, floor = 1e-4` | 5/10 | 8/10 | (0.92, 0.92) | 0.9729 (0.9408) | 0.9690 | −0.011 [−0.019, −0.004] held |
+| Same-ring slot prior `1.0` + contrast, `cap = 100` | 4/10 | 3/10 | (0.88, 0.87) | 0.9338 (0.8886) | 0.9258 | −0.024 [−0.039, −0.009] held |
+| Trace (`defer = false, sub = false, decay = 0.8, cap = 100, floor = 1e-4`) | 10/10 | 8/10 | (0.93, 0.92) | 0.9732 (0.9658) | 0.9691 | +0.015 [+0.009, +0.021] held |
+| Trace (`defer = false, sub = true, decay = 0.9, cap = 100, floor = 1e-4`) | 10/10 | 7/10 | (0.93, 0.92) | 0.9801 (0.9682) | 0.9769 | +0.018 [+0.011, +0.025] held |
+| Trace (`defer = false, sub = true, decay = 0.9, cap = 150, floor = 1e-4`) | 10/10 | 8/10 | (0.92, 0.91) | 0.9768 (0.9674) | 0.9732 | +0.012 [+0.004, +0.021] held |
+| Trace (`defer = false, sub = true, decay = 0.9, cap = 200, floor = 1e-4`) | 10/10 | 8/10 | (0.92, 0.91) | 0.9728 (0.9656) | 0.9687 | +0.015 [+0.006, +0.023] held |
+| Trace (`defer = true, sub = false, decay = 0.9, cap = 150, floor = 1e-4`) | 8/10 | 8/10 | (0.92, 0.91) | 0.9669 (0.9562) | 0.9623 | +0.012 [+0.003, +0.020] held |
+| Trace (`defer = true, sub = true, decay = 0.9, cap = 150, floor = 1e-4`) | 10/10 | 9/10 | (0.94, 0.94) | 0.9733 (0.9659) | 0.9694 | +0.011 [+0.003, +0.018] held |
+| Trace (`defer = true, sub = true, decay = 0.9, cap = 200, floor = 1e-4`) | 10/10 | 9/10 | (0.93, 0.93) | 0.9698 (0.9617) | 0.9655 | +0.014 [+0.004, +0.024] held |
+| Trace (`defer = true, sub = false, decay = 1.0, cap = 100, floor = 0`) | 10/10 | 9/10 | (0.94, 0.93) | 0.9782 (0.9678) | 0.9745 | +0.007 [−0.000, +0.013] held |
+| Trace (`defer = true, sub = false, decay = 1.0, cap = 100, floor = 1e-4`) | 10/10 | 9/10 | (0.94, 0.93) | 0.9783 (0.9679) | 0.9746 | +0.006 [−0.000, +0.013] held |
+| Trace (`defer = true, sub = true, decay = 0.90, cap = 100, floor = 1e-4`) | 10/10 | 9/10 | (0.94, 0.93) | 0.9802 (0.9699) | 0.9770 | +0.011 [+0.004, +0.018] held |
+| Trace (`defer = true, sub = true, decay = 0.95, cap = 100, floor = 0`) | 10/10 | 9/10 | (0.94, 0.93) | 0.9817 (0.9702) | 0.9786 | +0.011 [+0.004, +0.017] held |
+| Trace (`defer = true, sub = true, decay = 0.95, cap = 100, floor = 1e-4`) | 10/10 | 9/10 | (0.94, 0.93) | 0.9820 (0.9708) | 0.9788 | +0.010 [+0.004, +0.017] held |
+| Trace (`defer = true, sub = true, decay = 1.00, cap = 100, floor = 0`) | 10/10 | 10/10 | (0.96, 0.95) | 0.9826 (0.9707) | 0.9797 | +0.009 [+0.003, +0.016] held |
+| **Picked `Life::TRACED` (`cap = 100, decay = 1.0, floor = 1e-4`)** | **10/10** | **10/10** | **(0.96, 0.95)** | **0.9831 (0.9717)** | **0.9801** | **+0.009 [+0.003, +0.015] held** |
+
+Turning drop is `+0.000` held in every row.
+
+`walls --from 201 --seeds 10 --cap 100 --trace 1.0 --floor 0.0001` (`Life::TRACED`,
+spent seeds only, no verdict):
+
+```
+Life { turning: 20000, walking: 400000, walls: 400000, test: 2000, window: 100, clones: 16, recruit: 5.0, persist: 1.0, jitter: 0.001, cap: Some(100.0), trace: Some(Trace { decay: 1.0, floor: 0.0001 }) }, seeds Some(201)..=Some(210)
+ seed   bump1  C one   two  stare5  B one   two  stare5  turnB turnC  walkB walkC  false  bumps/1k
+  201  1.000  1.000 1.000 0.980  0.990 0.990 0.993  1.000 1.000  0.989 0.973  0.000    60.6
+  202  1.000  1.000 1.000 0.975  1.000 1.000 0.996  1.000 1.000  1.000 0.981  0.000    61.0
+  203  1.000  1.000 1.000 0.980  1.000 1.000 0.998  1.000 1.000  0.997 0.992  0.000    60.8
+  204  0.970  0.990 0.990 0.983  1.000 1.000 0.991  1.000 1.000  1.000 0.997  0.000    61.1
+  205  1.000  1.000 1.000 0.969  1.000 1.000 0.998  1.000 1.000  0.997 0.984  0.000    60.7
+  206  1.000  0.960 0.960 0.973  1.000 1.000 0.999  1.000 1.000  0.991 0.983  0.000    60.7
+  207  1.000  1.000 1.000 0.980  0.980 0.980 0.989  1.000 1.000  0.989 0.980  0.000    60.3
+  208  0.980  0.970 0.950 0.973  1.000 1.000 0.994  1.000 1.000  0.992 0.987  0.000    60.8
+  209  0.990  0.990 0.990 0.957  1.000 1.000 0.999  1.000 1.000  1.000 0.971  0.000    61.2
+  210  0.980  1.000 1.000 0.983  0.990 0.980 0.995  1.000 1.000  0.985 1.000  0.000    61.0
+1 bump one-ahead:  10/10 pass, share +1.000 [+0.787, +1.000]  (bottom >= 0.95): unclear
+2 walls world:     10/10 pass, share +1.000 [+0.787, +1.000]  (bottom >= 0.95): unclear
+3 turning drop:    +0.000 [+0.000, +0.000]  (held if top <= 0.05): held
+4 walking drop:    +0.009 [+0.003, +0.015]  (held if top <= 0.05): held
+reading: none (not a whole judging block)
+```
+
+Not a verdict: judging `Life::TRACED` requires a fresh 200-seed block approved
+by Nano (`D13`, `D14`, `D189`); `.github/judge/run.sh` and `report.sh` stay
+parked fail-closed (`D243`), and `Trace` remains off by default (`D1`).
