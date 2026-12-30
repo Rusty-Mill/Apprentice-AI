@@ -1,7 +1,7 @@
 //! Gaze: watch shared-attention bottom-up gaze selection and caregiver-voice
 //! (`Voice(0)`) naming drive foveal `Concepts` and two-way `Words` over a
 //! two-world life, and evaluate the D103 pinned marks across seed ranges or
-//! shards (card #1193, docs/gaze, D240, D254, D256). Read-only; off by default.
+//! shards (card #1193, docs/gaze, D240, D254, D256, D257). Read-only; off by default.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -31,8 +31,8 @@ Multi-seed mode (--from / --seeds, default 101 and 2 smoke; tune on --from 101
 --seeds 10): evaluates the D103 marks (D256) in parallel across seeds
 FROM..FROM+N-1, optionally writing DIR/gaze.csv. Merge mode (--merge DIR) reads
 DIR/shard-*/gaze.csv and fails closed on missing or duplicate seeds. A card
-reading is printed only on an allocated 200-seed judging block (none allocated
-yet; D256).";
+reading is printed only on an allocated 200-seed judging block
+(6901-7100 allocated to Life::PINNED, unspent; D257).";
 
 /// M1a: honest World 2 macro cardinal 2-choice spatial comprehension, 90% CI bottom >= 0.75 (D256).
 const COMP_BAR: f64 = 0.75;
@@ -49,9 +49,9 @@ const PROD_MISALIGNED_LIFT_BAR: f64 = 0.10;
 /// M3: World 1 -> World 2 frozen spatial comprehension lift over random-word control, bottom >= 0.10.
 const FROZEN_LIFT_BAR: f64 = 0.10;
 
-/// Allocated 200-seed judging blocks, each locked to its candidate life (D256).
-/// Empty until Nano allocates a fresh block for #1193 (D14, D189).
-const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[];
+/// Allocated 200-seed judging blocks, each locked to its candidate life (D256, D257).
+/// 6901-7100 is allocated to `Life::PINNED` (unspent until its single judge run starts, D257).
+const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[(6901..=7100, Life::PINNED)];
 
 const CSV_HEADER: &str = "\
 seed,concepts,heard_words,spoken_share,comp_honest,comp_random,comp_misaligned,\
@@ -706,6 +706,19 @@ mod tests {
                 "0.25"
             ]))
             .is_ok()
+        );
+        assert!(parse(&s(&["--from", "6901", "--seeds", "200"])).is_ok());
+        assert!(parse(&s(&["--from", "6901", "--seeds", "2", "--uniform", "1.0"])).is_err());
+        assert!(
+            parse(&s(&[
+                "--from",
+                "6901",
+                "--seeds",
+                "2",
+                "--surround",
+                "0.25"
+            ]))
+            .is_err()
         );
         assert!(parse(&s(&["--merge", "runs", "--from", "101", "--seeds", "1"])).is_err());
         assert!(

@@ -1,4 +1,4 @@
-# Shared-attention gaze naming (card #1193, D240, D254, D256)
+# Shared-attention gaze naming (card #1193, D240, D254, D256, D257)
 
 Bottom-up channel-invariant gaze pop-out, cortical-magnification foveated 3×3
 percept projection, and caregiver-voice (`Voice(0)`) shared-attention naming on
@@ -216,8 +216,11 @@ reading: none (not a whole judging block)
 ```
 
 ## Not done
-Fresh 200-seed judging block for `#1193` (requires Nano's separate direct OK,
-`6901+`, `D14`, `D189`, `D255`; `BLOCKS = &[]` and `.github/judge/{run,report}.sh`
-stay parked fail-closed per `D243`); `Person` harness and stateless local frozen-LLM
-front end (`#1735`); behavioural E1 directional comprehension + `D239` swap test
-(`#1736`); behavioural E3 out-of-view map navigation (`#1738`, `Q92`).
+Single 8-shard judging run on allocated fresh 200-seed block **`6901–7100`**
+(`D257`: `(6901..=7100, Life::PINNED)` locked in `src/bin/gaze.rs` `BLOCKS` and
+held fail-closed `.github/judge/gaze-{run,report}.sh` added; `.github/judge/{run,report}.sh`
+remain parked fail-closed on `main` per `D243` and `6901–7100` stays unspent until
+triggered on a run-only judge PR, `D14`, `D203`); `Person` harness and stateless
+local frozen-LLM front end (`#1735`); behavioural E1 directional comprehension +
+`D239` swap test (`#1736`); behavioural E3 out-of-view map navigation (`#1738`,
+`Q92`).
