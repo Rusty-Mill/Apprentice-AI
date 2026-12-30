@@ -1,6 +1,6 @@
 //! Concepts: watch categories form over the physics network's hidden
 //! activity and evaluate the D103 pinned marks across seed ranges or shards
-//! (card #1187, docs/concepts, D217-D220, D246). Read-only; off by default.
+//! (card #1187, docs/concepts, D217-D220, D246, D248). Read-only; off by default.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -598,7 +598,7 @@ mod tests {
     fn locked_judging_blocks_reject_overrides_and_mixed_spans() {
         let custom = Life {
             settings: Settings {
-                recruit: 8.0,
+                recruit: 2.0,
                 cap: 40,
             },
             ..Life::PINNED
