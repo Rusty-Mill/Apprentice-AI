@@ -45,12 +45,45 @@ pub struct Settings {
     pub jitter: f64,
 }
 
+/// Settings for the optional same-heading view-change eligibility trace
+/// (card #1983, D247, `docs/walls` § Place loss across edge bumps).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Trace {
+    /// Multiplicative decay on each same-ring view change (`0.0..=1.0`).
+    pub decay: f64,
+    /// Minimum count kept on each column when a row is scaled back to `cap`.
+    pub floor: f64,
+}
+
+impl Trace {
+    /// Candidate tuned on spent seeds 201-210 (D247).
+    pub const TUNED: Self = Self {
+        decay: 1.0,
+        floor: 1e-4,
+    };
+}
+
+/// Smallest trace weight kept across same-ring view changes (D247).
+const TRACE_MIN_WEIGHT: f64 = 0.05;
+/// Upper bound on active same-ring traces so memory stays O(1) even at `decay = 1.0`.
+const MAX_TRACES: usize = 32;
+
 /// A view-changing step awaiting the next change to credit it.
 #[derive(Debug, Clone, PartialEq)]
 struct Tag {
     belief: Vec<f64>,
     motor: usize,
     view: usize,
+}
+
+/// A same-heading view-change trace entry (D247).
+#[derive(Debug, Clone, PartialEq)]
+struct TraceTag {
+    from_view: usize,
+    belief: Vec<f64>,
+    motor: usize,
+    view: usize,
+    weight: f64,
 }
 
 /// The learner: looks, transition counts, belief.
@@ -69,9 +102,12 @@ pub struct Clones {
     belief: Vec<f64>,
     view: Option<usize>,
     tag: Option<Tag>,
+    traces: Vec<TraceTag>,
     /// Largest row sum; a row that grows past it is scaled back down, so
     /// old counts fade (docs/walls § Forgetting). `None`: counts never fade.
     cap: Option<f64>,
+    /// Optional same-heading view-change eligibility trace (card #1983, D247).
+    trace: Option<Trace>,
     rng: Rng,
 }
 
@@ -86,7 +122,9 @@ impl Clones {
             belief: Vec::new(),
             view: None,
             tag: None,
+            traces: Vec::new(),
             cap: None,
+            trace: None,
             rng: Rng::new(seed),
         }
     }
@@ -95,6 +133,13 @@ impl Clones {
     /// back to it, so recent steps outweigh old ones (docs/walls).
     pub fn with_cap(mut self, cap: Option<f64>) -> Self {
         self.cap = cap;
+        self
+    }
+
+    /// Enables the same-heading view-change eligibility trace (card #1983, D247).
+    /// `None` (default) and ringless worlds (`ring == 0`) keep the 1-step tag.
+    pub fn with_trace(mut self, trace: Option<Trace>) -> Self {
+        self.trace = trace;
         self
     }
 
@@ -194,6 +239,8 @@ impl Clones {
         if view == last {
             let credit = self.credit_into(&self.belief, motor, view, |_| 1.0);
             self.add(motor, credit);
+        } else if let Some(tr) = self.trace.filter(|_| self.s.ring > 0) {
+            self.step_traced(tr, last, motor, view);
         } else {
             if let Some(tag) = self.tag.take() {
                 let own = |j: usize| self.forecast_of(j, motor, view);
@@ -258,6 +305,7 @@ impl Clones {
     /// credit crosses the jump (docs/hippo).
     pub fn cut(&mut self, percept: &[f64]) {
         self.tag = None;
+        self.traces.clear();
         self.restart(percept);
     }
 
@@ -347,6 +395,9 @@ impl Clones {
         if let Some(tag) = &mut self.tag {
             tag.belief.resize(new, 0.0);
         }
+        for t in &mut self.traces {
+            t.belief.resize(new, 0.0);
+        }
         self.views.len() - 1
     }
 
@@ -382,14 +433,81 @@ impl Clones {
         credit.iter().map(|&(i, j, x)| (i, j, x / total)).collect()
     }
 
+    fn step_traced(&mut self, tr: Trace, last: usize, motor: usize, view: usize) {
+        let last_ring = self.views[last].1;
+        let next_ring = self.views[view].1;
+        let mut next_traces = Vec::new();
+        for mut entry in std::mem::take(&mut self.traces) {
+            if self.views[entry.view].1 != last_ring {
+                continue;
+            }
+            if view == entry.from_view && next_ring == last_ring {
+                entry.weight *= tr.decay;
+                if entry.weight >= TRACE_MIN_WEIGHT {
+                    next_traces.push(entry);
+                }
+                continue;
+            }
+            let raw: Vec<f64> = self
+                .span(entry.view)
+                .map(|j| self.forecast_of(j, motor, view))
+                .collect();
+            let min_s = raw.iter().copied().fold(f64::INFINITY, f64::min);
+            let max_s = raw.iter().copied().fold(0.0_f64, f64::max);
+            let span_start = self.span(entry.view).start;
+            let credit: Vec<(usize, usize, f64)> = if max_s > min_s + 1e-6 {
+                self.credit_into(&entry.belief, entry.motor, entry.view, |j| {
+                    (raw[j - span_start] - min_s).max(0.0)
+                })
+            } else {
+                self.credit_into(&entry.belief, entry.motor, entry.view, |j| {
+                    raw[j - span_start]
+                })
+            }
+            .into_iter()
+            .map(|(i, j, x)| (i, j, x * entry.weight))
+            .collect();
+            self.add(entry.motor, credit);
+
+            entry.weight *= tr.decay;
+            if entry.weight >= TRACE_MIN_WEIGHT && next_ring == self.views[entry.view].1 {
+                next_traces.push(entry);
+            }
+        }
+        if next_traces.len() >= MAX_TRACES {
+            next_traces.drain(..next_traces.len() + 1 - MAX_TRACES);
+        }
+        next_traces.push(TraceTag {
+            from_view: last,
+            belief: self.belief.clone(),
+            motor,
+            view,
+            weight: 1.0,
+        });
+        self.traces = next_traces;
+    }
+
     fn add(&mut self, motor: usize, credit: Vec<(usize, usize, f64)>) {
+        let floor = self
+            .trace
+            .filter(|_| self.s.ring > 0)
+            .map_or(0.0, |t| t.floor);
         for (i, j, x) in credit {
             self.counts[motor][i][j] += x;
             self.sums[motor][i] += x;
             if let Some(cap) = self.cap.filter(|&c| self.sums[motor][i] > c) {
                 let k = cap / self.sums[motor][i];
-                self.counts[motor][i].iter_mut().for_each(|c| *c *= k);
-                self.sums[motor][i] = cap;
+                if floor > 0.0 {
+                    let mut new_sum = 0.0;
+                    for c in &mut self.counts[motor][i] {
+                        *c = (*c * k).max(floor);
+                        new_sum += *c;
+                    }
+                    self.sums[motor][i] = new_sum;
+                } else {
+                    self.counts[motor][i].iter_mut().for_each(|c| *c *= k);
+                    self.sums[motor][i] = cap;
+                }
             }
         }
     }
@@ -553,5 +671,132 @@ mod tests {
             c.step(motor, &looks[at]);
         }
         assert!(hits as f64 > 0.95 * moves as f64, "hits {hits} of {moves}");
+    }
+
+    #[test]
+    fn trace_off_and_ringless_match_plain_clones_bit_for_bit() {
+        let mut rng = Rng::new(77);
+        let steps: Vec<(usize, [f64; 4])> = (0..300)
+            .map(|_| {
+                let m = rng.below(2);
+                let l = if rng.chance(0.5) { 1.0 } else { -1.0 };
+                let r = if rng.chance(0.5) {
+                    [1.0, 0.0]
+                } else {
+                    [0.0, 1.0]
+                };
+                (m, [l, -l, r[0], r[1]])
+            })
+            .collect();
+
+        let s_ring = Settings {
+            ring: 2,
+            ..settings()
+        };
+        let mut plain = Clones::new(s_ring, 5).with_cap(Some(10.0));
+        let mut explicit_none = Clones::new(s_ring, 5).with_cap(Some(10.0)).with_trace(None);
+        for &(m, ref p) in &steps {
+            plain.step(m, p);
+            explicit_none.step(m, p);
+        }
+        assert_eq!(plain, explicit_none);
+
+        // Ringless (`ring == 0`) ignores `trace` and matches plain 1-step Tag.
+        let mut plain_ringless = Clones::new(settings(), 5).with_cap(Some(10.0));
+        let mut traced_ringless = Clones::new(settings(), 5)
+            .with_cap(Some(10.0))
+            .with_trace(Some(Trace::TUNED));
+        for &(m, ref p) in &steps {
+            plain_ringless.step(m, &p[..2]);
+            traced_ringless.step(m, &p[..2]);
+        }
+        assert_eq!(plain_ringless.counts, traced_ringless.counts);
+        assert_eq!(plain_ringless.belief, traced_ringless.belief);
+    }
+
+    #[test]
+    fn trace_defers_same_ring_bounce_and_expires_on_ring_change_or_cut() {
+        let s = Settings {
+            look: 2,
+            ring: 2,
+            motors: 3,
+            clones: 4,
+            recruit: 0.2,
+            persist: 1.0,
+            jitter: 0.001,
+        };
+        let v0 = [1.0, 0.0, 1.0, 0.0]; // ring 0 (plain)
+        let v1 = [-1.0, 0.0, 1.0, 0.0]; // ring 0 (bump)
+        let v2 = [0.0, 1.0, 0.0, 1.0]; // ring 1 (turned: target A)
+        let v3 = [0.0, -1.0, 0.0, 1.0]; // ring 1 (turned: target B)
+
+        let tr = Trace {
+            decay: 0.8,
+            floor: 1e-3,
+        };
+        let mut c = Clones::new(s, 7).with_cap(Some(5.0)).with_trace(Some(tr));
+        // Recruit all four views: 0=v0(r0), 1=v1(r0), 2=v2(r1), 3=v3(r1).
+        c.start(&v0);
+        c.step(0, &v1);
+        c.step(2, &v2);
+        c.step(2, &v3);
+        assert_eq!(c.views(), 4);
+
+        // Set equal baseline outgoing rows for v1's clones (4..8) on motor 2, then give
+        // clone 4 higher forecast into v2 (span 8..12) so lateral contrast `s_j - min_s`
+        // zeroes clones 5..8 and gives all credit to clone 4.
+        for j in 4..8 {
+            c.counts[2][j].fill(0.01);
+            c.counts[2][j][j] = 1.0;
+            if j == 4 {
+                c.counts[2][j][8] = 4.0;
+            }
+            c.sums[2][j] = c.counts[2][j].iter().sum();
+        }
+
+        c.cut(&v0);
+        assert!(c.traces.is_empty());
+
+        // Step v0 --m0--> v1 (ring 0 -> ring 0), then bounce back v1 --m1--> v0 (ring 0 -> ring 0).
+        let before_m0 = c.counts[0].clone();
+        c.step(0, &v1);
+        assert_eq!(c.traces.len(), 1);
+        c.step(1, &v0);
+        // Bounce-back `v0 -> v1 -> v0` at same ring defers scoring `m0` and decays weight to 0.8!
+        assert_eq!(
+            c.counts[0], before_m0,
+            "bounce-back must defer scoring v0->v1"
+        );
+        assert_eq!(c.traces.len(), 2);
+        assert!((c.traces[0].weight - 0.8).abs() < 1e-12);
+
+        // Now turn v0 --m2--> v2 (ring 0 -> ring 1): scores the deferred v0->v1 trace toward clone 4,
+        // and expires all ring-0 traces leaving only the new v0->v2 trace!
+        c.step(2, &v2);
+        let gain_clone4: f64 = (0..4).map(|i| c.counts[0][i][4] - before_m0[i][4]).sum();
+        let gain_others: f64 = (0..4)
+            .flat_map(|i| (5..8).map(move |j| (i, j)))
+            .map(|(i, j)| c.counts[0][i][j] - before_m0[i][j])
+            .sum();
+        assert!(
+            (gain_clone4 - 0.8).abs() < 1e-12 && gain_others.abs() < 1e-12,
+            "contrastive trace must credit clone 4 ({gain_clone4}) over min-forecast clones ({gain_others})"
+        );
+        assert_eq!(
+            c.traces.len(),
+            1,
+            "ring-0 traces must expire on turn to ring 1"
+        );
+
+        // Verify `cut` clears traces and `floor` clamping under `cap = 5.0` keeps rescaled rows >= `floor`.
+        c.cut(&v2);
+        assert!(c.traces.is_empty());
+        for _ in 0..40 {
+            c.step(2, &v2);
+        }
+        assert!(
+            (8..12).any(|r| c.counts[2][r].iter().all(|&x| x >= tr.floor)),
+            "rescaled rows under cap must clamp entries to >= floor"
+        );
     }
 }
