@@ -29,10 +29,11 @@ four D147 grounding invariants, and M5 non-language sleeps/bit-identity guards,
 and writes DIR/e1.json (default runs/e1).
 
 Multi-seed mode (--from / --seeds, default 101 and 2 smoke; tune on --from 101
---seeds 10): evaluates the D103 marks (D261) in parallel across FROM..FROM+N-1,
-optionally writing DIR/e1.csv. Merge mode (--merge DIR) reads DIR/shard-*/e1.csv
-and fails closed on missing or duplicate seeds. BLOCKS is empty until Nano
-allocates a fresh 200-seed judging block (7101+, D14, D189).";
+--seeds 10): evaluates the D103 marks (D261, D263) in parallel across
+FROM..FROM+N-1, optionally writing DIR/e1.csv. Merge mode (--merge DIR) reads
+DIR/shard-*/e1.csv and fails closed on missing or duplicate seeds. A card
+reading is printed only on an allocated 200-seed judging block
+(7101-7300 allocated to Life::PINNED, unspent; D264).";
 
 /// M1a: honest E1 balanced 2-choice step accuracy, 90% CI bottom >= 0.80 (D145, D261).
 const ACC_BAR: f64 = 0.80;
@@ -45,9 +46,9 @@ const FROZEN_LIFT_BAR: f64 = 0.15;
 /// M5a: paired raw upbringing sleep difference `sleeps_e1 - sleeps_plain`, upper 90% <= +0.50.
 const SLEEP_DIFF_BAR: f64 = 0.50;
 
-/// Allocated 200-seed judging blocks, each locked to its candidate life (D261).
-/// Empty until Nano directly allocates a fresh 200-seed block (7101+, D14, D189).
-const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[];
+/// Allocated 200-seed judging blocks, each locked to its candidate life (D261, D263, D264).
+/// 7101-7300 is allocated to `Life::PINNED` (unspent until its single judge run starts, D264).
+const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[(7101..=7300, Life::PINNED)];
 
 const CSV_HEADER: &str = "\
 seed,orient_gain,concepts,heard_words,acc_honest,acc_food,acc_empty,acc_random,\
@@ -668,5 +669,8 @@ mod tests {
         assert!(check_blocks_in(&locked, &[7101], &custom).is_err());
         assert!(check_blocks_in(&locked, &[7100, 7101], &custom).is_err());
         assert!(check_blocks_in(&locked, &[7101], &Life::PINNED).is_ok());
+        assert!(parse(&s(&["--from", "7101", "--seeds", "2", "--gain", "2.0"])).is_err());
+        assert!(parse(&s(&["--from", "7101", "--seeds", "200"])).is_ok());
+        assert!(is_judged_block(BLOCKS, &(7101..=7300).collect::<Vec<_>>()));
     }
 }
