@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
-# Parked on main (D203, D243): fails closed unless an approved judge PR copies
-# its held script over run.sh and sets BLOCK to the allocated block's first
-# seed. Never rerun a spent block (D14).
+# Wired on run-only judge PR (DO NOT MERGE): card #1191 word-layer judge run
+# (`Life::PINNED`, concepts recruit 2.0, cap 80; words rate 0.05, decay 0.0,
+# contrast 1.0; D248, D249, D252, D253) on allocated block 6701-6900 (D255).
+# Requires BLOCK in env so tests/judge_scripts.rs fails closed without BLOCK.
 set -euo pipefail
-: "${BLOCK:?no seed block is allocated (D203); copy an approved held script over run.sh and set BLOCK only on an approved judge PR}"
-echo "no active judge run is wired on main (D203); copy the approved held script over run.sh" >&2
-exit 1
+SHARD="${SHARD:?SHARD (0-7) is set by the workflow}"
+BLOCK="${BLOCK:?no seed block is allocated (D203, D255); set BLOCK only on an approved judge PR}"
+FROM=$((BLOCK + 25 * SHARD))
+echo "candidate $(git rev-parse HEAD 2>/dev/null || echo unknown) block $BLOCK-$((BLOCK + 199)) shard $SHARD"
+cargo build --release --bin words
+mkdir -p "runs/shard-$SHARD"
+./target/release/words --from "$FROM" --seeds 25 \
+  --out "runs/shard-$SHARD" | tee "runs/shard-$SHARD/words.txt"

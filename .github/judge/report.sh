@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Parked on main (D203, D243): fails closed unless an approved judge PR copies
-# its held report script over report.sh and sets BLOCK.
+# Wired on run-only judge PR (DO NOT MERGE): merges all 8 shard CSVs for card
+# #1191 (`Life::PINNED`, D252, D253, block 6701-6900 allocated per D255).
 set -euo pipefail
-: "${BLOCK:?no seed block is allocated (D203); copy an approved held script over report.sh and set BLOCK only on an approved judge PR}"
-echo "no active judge report is wired on main (D203); copy the approved held script over report.sh" >&2
-exit 1
+: "${BLOCK:?no seed block is allocated (D203, D255)}"
+echo "candidate $(git rev-parse HEAD 2>/dev/null || echo unknown) block $BLOCK-$((BLOCK + 199))"
+cargo build --release --bin words
+./target/release/words --merge runs --from "$BLOCK" --seeds 200 | tee runs/report.txt
