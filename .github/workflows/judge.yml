@@ -1,9 +1,7 @@
 name: judge
-# Long judging runs, started on purpose: adding the `judge` label to a PR
-# runs .github/judge/run.sh once per shard (SHARD 0-7, in parallel jobs) and
-# keeps what each printed and wrote as a `judge-N` artifact; the `report` job
-# then runs .github/judge/report.sh over all shards. Pushes never start it, so
-# a pinned block is judged once (D13, D71).
+# Run-only judge PR (DO NOT MERGE): adding the `judge` label runs
+# .github/judge/run.sh once per shard (SHARD 0-7) on BLOCK=5701, then
+# .github/judge/report.sh merges all 8 shards. Pushes never start it (D13, D71).
 on:
   pull_request:
     types: [labeled]
@@ -21,10 +19,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      # Explicit bash gets -o pipefail, so a failed run fails the job.
       - shell: bash
         env:
           SHARD: ${{ matrix.shard }}
+          BLOCK: '5701'
         run: mkdir -p runs && bash .github/judge/run.sh 2>&1 | tee runs/judging.txt
       - uses: actions/upload-artifact@v4
         if: always()
@@ -43,6 +41,8 @@ jobs:
           pattern: judge-*
           path: shards
       - shell: bash
+        env:
+          BLOCK: '5701'
         run: |
           mkdir -p runs
           for d in shards/judge-*; do cp -r "$d"/shard-* runs/; done
