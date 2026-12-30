@@ -143,8 +143,10 @@ reading: none (not a whole judging block)
 ```
 
 ## Not done
-Judging on a fresh 200-seed block (requires Nano's direct word, Q88, D14, D189;
-`.github/judge/run.sh` and `report.sh` stay parked fail-closed per D243 until a
-block is allocated); dashboard wiring (#446); attaching concepts to `Apprentice`
-for the word layer (#1191, designed in `docs/words/README.md`, D249); clone belief
-as an extra input (Q88).
+Fresh judging block **`6501–6700`** is allocated to `Life::PINNED` (`recruit = 2.0,
+cap = 80`, locked in `src/bin/concepts.rs` `BLOCKS`, held scripts
+`.github/judge/concepts-{run,report}.sh`, `D251`), **not yet spent** (`.github/judge/run.sh`
+and `report.sh` stay parked fail-closed on `main` per `D243` until its single judge
+run starts); dashboard wiring (#446); attaching concepts to `Apprentice` for the word
+layer (#1191, designed in `docs/words/README.md`, D249); clone belief as an extra
+input (Q88).

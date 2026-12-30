@@ -1,6 +1,6 @@
 //! Concepts: watch categories form over the physics network's hidden
 //! activity and evaluate the D103 pinned marks across seed ranges or shards
-//! (card #1187, docs/concepts, D217-D220, D246, D248). Read-only; off by default.
+//! (card #1187, docs/concepts, D217-D220, D246, D248, D251). Read-only; off by default.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -29,8 +29,8 @@ Multi-seed mode (--from / --seeds, default 101 and 2 smoke; tune on --from 101
 --seeds 10): evaluates the D103 marks (D246) in parallel across seeds
 FROM..FROM+N-1, optionally writing DIR/concepts.csv. Merge mode (--merge DIR)
 reads DIR/shard-*/concepts.csv and fails closed on missing or duplicate seeds.
-A card reading is printed only on an allocated 200-seed judging block (none
-allocated yet; Q88).";
+A card reading is printed only on an allocated 200-seed judging block
+(6501..6700, Life::PINNED, D251, allocated, unspent).";
 
 /// M1a: raw view-purity lift over the one-concept base rate, 90% CI bottom >= 0.05 (D246).
 const LIFT_BAR: f64 = 0.05;
@@ -39,9 +39,10 @@ const KIND_SHARE_BAR: f64 = 0.80;
 /// M2: post-SETTLE centre-anchor stability, 90% CI bottom >= 0.90.
 const STABILITY_BAR: f64 = 0.90;
 
-/// Allocated 200-seed judging blocks, each locked to its candidate life (D246).
-/// Empty until Nano allocates a fresh block under Q88 (D14, D189).
-const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[];
+/// Allocated 200-seed judging blocks, each locked to its candidate life (D246, D248, D251).
+/// 6501..=6700 is allocated to `Life::PINNED` (`recruit: 2.0, cap: 80`, unspent until
+/// its single judge run starts, D251).
+const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[(6501..=6700, Life::PINNED)];
 
 const CSV_HEADER: &str = "\
 seed,concepts,purity_view,base_view,purity_centre,base_centre,\
@@ -612,6 +613,13 @@ mod tests {
         let mixed: Vec<u64> = (6690..=6710).collect();
         assert!(check_blocks_in(&blocks, &mixed, &Life::PINNED).is_err());
         assert!(check_blocks_in(&blocks, &mixed, &custom).is_err());
+
+        // Live `BLOCKS` locks 6501..=6700 to `Life::PINNED` (cap = 80, D251).
+        assert!(parse(&s(&["--from", "6501", "--seeds", "200"])).is_ok());
+        assert!(parse(&s(&["--from", "6501", "--seeds", "25"])).is_ok());
+        assert!(parse(&s(&["--from", "6501", "--seeds", "25", "--cap", "40"])).is_err());
+        assert!(parse(&s(&["--from", "6700", "--seeds", "2", "--recruit", "8"])).is_err());
+        assert!(parse(&s(&["--seed", "6501", "--cap", "40"])).is_err());
     }
 
     #[test]
