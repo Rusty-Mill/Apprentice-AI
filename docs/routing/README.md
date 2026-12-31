@@ -338,3 +338,33 @@ No fresh seeds (`D74`, `D276`):
    `Table::grounded()` taught words drive E1 directional orienting and E3
    out-of-view map navigation and cutting `ConceptToOrient`,
    `MapToConcepts`, or `ConceptToPlan` abolishes its channel.
+
+### Spent `1–200` `D15` / `D151` break-nothing & runtime check (`D277`)
+
+Evaluated across spent baseline seeds `1..=200` (`n = 200`, zero fresh seeds)
+at `main` `dc644002413d2411c84c274947cb9ea556363329`, comparing reference `A`
+(`Setting::default().mind(seed)`) against
+`Setting::default().mind(seed).grounded(seed, GroundedSettings::PINNED).routed(Table::grounded())`
+over canonical bush life (`4 × 1,000` upbringing + `4,000` bush), barren life
+(`4 × 1,000` upbringing + `2,000` barren), and 5-trial `home_test` (`3,000`
+home + `5 × 300` trials) under three conditions:
+`G_silent` (silent life), `G_taught` (continuous `ScriptedPerson`
+shared-attention `Target::Gaze` speech), and `G_queried` (`Target::Gaze`
+teaching + unpointed `:here Food` queries every 50 steps during bush, barren,
+and home trials):
+
+| Measure (`1..=200`, 90% CI) | `A` (`Setting::default()`) | `G_silent` (`Table::grounded()`) | `G_taught` (`Target::Gaze`) | `G_queried` (`Target::Gaze` + `:here Food`/50) |
+|---|---:|---:|---:|---:|
+| Bit-identical seeds vs `A` | — | **`200/200`** | **`200/200`** | — (active goal pulls) |
+| **`D15` `home_wrong@100`** (`upper <= +0.250`) | `0.320` | **`0.320`** (`+0.000 [+0.000, +0.000]`, **pass**) | **`0.320`** (`+0.000 [+0.000, +0.000]`, **pass**) | **`0.305`** (`-0.015 [-0.073, +0.043]`, **pass**) |
+| `home_wrong@300` (reported) | `0.595` | `0.595` | `0.595` | `0.560` |
+| `strangers_home@100` (reported) | `0.190` | `0.190` | `0.190` | `0.175` |
+| **`bush_sleeps`** | `8.91` | **`8.91`** (`+0.00% [+0.00%, +0.00%]`) | **`8.91`** (`+0.00% [+0.00%, +0.00%]`) | **`9.27`** (`+5.48% [+1.39%, +9.73%]`) |
+| **`barren_sleeps`** | `7.82` | **`7.82`** (`+0.00% [+0.00%, +0.00%]`) | **`7.82`** (`+0.00% [+0.00%, +0.00%]`) | **`8.05`** (`+2.71% [-2.62%, +8.33%]`) |
+| `raised_sleeps` | `28.68` | `28.68` (`+0.00%`) | `28.68` (`+0.00%`) | `28.68` (`+0.00%`) |
+| `bush_meals` | `285.75` | `285.75` (`+0.00%`) | `285.75` (`+0.00%`) | `285.25` (`-0.16% [-0.47%, +0.15%]`) |
+| `barren_meals` | `139.04` | `139.04` (`+0.00%`) | `139.04` (`+0.00%`) | `138.75` (`-0.13% [-0.98%, +0.73%]`) |
+| `barren_hopes` (reported) | `22.11` | `22.11` (`+0.00%`) | `22.11` (`+0.00%`) | `28.36` (`+33.41%`, checks commanded food) |
+| `bush_taught` | `17,646.59` | `17,646.59` (`+0.00%`) | `17,646.59` (`+0.00%`) | `17,678.76` (`+0.20%`) |
+| Mean concepts / heard words | `0 / 0` | `6.7 / 0.00` | `6.7 / 4.00` | `6.9 / 4.00` |
+| CPU runtime (`ms/seed`, vs `A`) | `44,564.5 ms` (`1.00x`) | **`46,989.1 ms` (`1.05x`, `+5.4%`)** | **`47,159.9 ms` (`1.06x`, `+5.8%`)** | **`49,088.4 ms` (`1.10x`, `+10.2%`)** |

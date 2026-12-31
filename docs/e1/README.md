@@ -1,4 +1,4 @@
-# E1 behavioural directional comprehension & LLM-swap mark (card #1736, D145, D147, D239, D240, D260, D261, D263, D264, D271, D273, D274)
+# E1 behavioural directional comprehension & LLM-swap mark (card #1736, D145, D147, D239, D240, D260, D261, D263, D264, D271, D273, D274, D277)
 
 **Status:** built off by default in `src/e1.rs` and `src/bin/e1.rs`, with exact `D103`
 200-seed numeric bars pinned below (`D13`, `D212`, `D260`, `D261`, `D263`, `D273`) and
@@ -15,12 +15,13 @@ permanently unrecast (`D13`)** (`M1`, `M2`, `M3`, `M5` all `met` with
 `M1a`/`M2a = +0.998 [+0.996, +1.000]` and `197/200` seeds at `1.000`, while `D261`'s
 `M4` scored `199/200 -> missed` on seed `7170` only). Post-`D271` **`D151` fix-forward (`D273`, `D274`)**: `M4.2` in `src/e1.rs` decouples
 the extra per-seed `>= 0.80` floor to direct `f64::to_bits` non-lesioned weight +
-action + accuracy sparing (matching `#1738` `src/e3.rs`), `src/bin/e1.rs` locks
-`7101..=7300` in `SPENT_BLOCKS` against live reruns, and fresh 200-seed re-judge
-block **`7501–7700` is allocated** to `e1::Life::PINNED` (`BLOCKS = &[(7501..=7700,
-Life::PINNED)]`, **NOT yet spent** — spent once and only when its single 8-shard
-GitHub judge run starts; `.github/judge/{run,report}.sh` remain parked fail-closed
-on `main` per `D203`, `D243`; next unallocated fresh block `7701+`, `D14`, `D274`).
+action + accuracy sparing (matching `#1738` `src/e3.rs`), and fresh 200-seed re-judge block **`7501–7700` is SPENT once** (`D274`, `D277`,
+judge run `53033039100` on closed unmerged draft PR `#172`), reading **`met`** across
+all five marks (`M1a`/`M2a = +0.998 [+0.997, +1.000]`, `M4 = 200/200`, `M2b = 200/200`,
+`M5a = +0.000`, `M5b = 200/200`). Both `7101..=7300` and `7501..=7700` are locked in
+`SPENT_BLOCKS` (`BLOCKS = &[]`), `.github/judge/{run,report}.sh` remain parked
+fail-closed on `main` (`D203`, `D243`), and next unallocated fresh block remains
+`7701+` (`D14`, `D277`).
 
 ## Why
 
@@ -305,3 +306,33 @@ Implementing Nano's direct fix-forward order (`2026-12-31`, `D151`, `D273`):
    **`M4 = 10/10`** (and at `orient_gain = 0.5`, where seeds `107` and `109` had
    spared accuracy `< 0.80` despite intact weight/action sparing, `M4` rises from
    `8/10` → **`10/10`**), `M5a = +0.000 [+0.000, +0.000]`, `M5b = 10/10`.
+
+## Judged result on 7501–7700 (`Life::PINNED` `orient_gain = 1.0` under `D273`, `D274`, `D277`)
+
+Judge run **`53033039100`** (`https://github.com/Rusty-Mill/Apprentice-AI/actions/runs/53033039100`,
+draft run-only PR `#172`, closed unmerged with branch `judge/e1-7501-7700-d274`
+deleted per `D203`, `D243`; PR runner head `5691850e1bfe5dd24abd5e7769ca2afcdcc60855`,
+tested merge candidate `cd8bae140369e11e91506a26985b066221205fac` from `shard-0`,
+`D236`), `200/200` seeds merged (`7501–7700` **SPENT once**, `D14`, now locked in
+`SPENT_BLOCKS` with `BLOCKS = &[]`), offline cross-OS Windows `e1 --merge`
+byte-identical to Linux `report.txt` (`D30`, `D241`). `196/200` seeds scored `1.000`
+(`40/40`) on `M1a`/`M2a` (remaining 4 seeds: `7659 = 0.950`, `7632 = 0.900`,
+`7643 = 0.900`, `7651 = 0.900`; minimum `0.900` across all 200 seeds). Candidate
+`e1::Life::PINNED` (`orient_gain = 1.0` under `D273`, marks unrecast `D13`):
+
+```text
+marks (200 seeds):
+  M1a honest 2-choice step accuracy (>= 0.80): +0.998 [+0.997, +1.000] -> met  (food 0.999, empty 0.998)
+  M1b lift vs RandomPerson (>= +0.20):          +0.508 [+0.498, +0.517] -> met
+  M1  combined behavioural comprehension:       met
+  M2a D239 swapped Translator A->B (>= 0.80):   +0.998 [+0.997, +1.000] -> met
+  M2b D239 swapped zero_all (<=0.65 & ==silent): 200/200 (mean 0.468) -> met
+  M2  combined D239 swap & leak gate:           met
+  M3  W1->W2 frozen-link step lift (>= +0.15):  +0.514 [+0.499, +0.530] -> met
+  M4  D147 4/4 behavioural grounding checks:    200/200 -> met
+  M5a sleeps_e1 - sleeps_plain (<= +0.50):      +0.000 [+0.000, +0.000] -> met
+  M5b D30 default-off bit-identity:             200/200 -> met
+  M5  combined non-language & D30 guard:        met
+
+reading: met — E1 behavioural comprehension and D239 stateless LLM swap pass (#1736); stays off by default (D1)
+```
