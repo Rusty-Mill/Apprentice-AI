@@ -245,6 +245,7 @@ fn world_five(seed: u64, arm: Arm, setting: Setting) -> Result<World, Error> {
     if arm == Arm::Full {
         mind.model_mut().forget_completion();
         mind.forget_hippo();
+        mind.forget_grounded();
     }
     let volatility = mind.volatility();
     let mut calibration = Calibration::default();

@@ -1442,6 +1442,10 @@ impl WorldModel for Memory {
     fn map_in_use(&self) -> Option<usize> {
         Some(self.active)
     }
+
+    fn known_beliefs(&self) -> Vec<(Pos, Belief)> {
+        Memory::known_beliefs(self)
+    }
 }
 
 #[cfg(test)]

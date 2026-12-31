@@ -185,6 +185,7 @@ pub fn wipe(mind: &mut Learner, arm: Arm) {
     if arm == Arm::Full {
         mind.model_mut().forget_completion();
         mind.forget_hippo();
+        mind.forget_grounded();
     }
 }
 
@@ -488,9 +489,21 @@ mod tests {
             }
             mind.model_mut().forget_completion();
             mind.forget_hippo();
+            mind.forget_grounded();
             unseen(&plan, &mut mind, 101).unwrap()
         };
         assert_eq!(full, parts);
+
+        let birth_grounded =
+            crate::apprentice::Grounded::new(101, crate::apprentice::GroundedSettings::PINNED);
+        let mut g_mind = setting
+            .mind(101)
+            .grounded(101, crate::apprentice::GroundedSettings::PINNED)
+            .routed(crate::routing::Table::grounded());
+        let _ = unseen(&plan, &mut g_mind, 101).unwrap();
+        assert_ne!(g_mind.grounded_state(), Some(&birth_grounded));
+        wipe(&mut g_mind, Arm::Full);
+        assert_eq!(g_mind.grounded_state(), Some(&birth_grounded));
     }
 
     #[test]

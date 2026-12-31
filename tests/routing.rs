@@ -3,9 +3,11 @@
 //! A table missing a route lives differently, so the check is not vacuous.
 
 use apprentice::agent::Agent;
-use apprentice::apprentice::{CryDrive, Drives, Modulation};
+use apprentice::apprentice::{CryDrive, Drives, GroundedSettings, Modulation};
+use apprentice::body::{Action, Observation, Said};
 use apprentice::caregiver::{self, Arm};
 use apprentice::episode::{After, Step, run_agent};
+use apprentice::gaze::TEACHER_VOICE;
 use apprentice::life::{self, Learner, Setting};
 use apprentice::mentor::{Foretell, Mentor, Teaching};
 use apprentice::mushroom::{Teach, Wiring};
@@ -13,6 +15,9 @@ use apprentice::neuromod::Sensitivity;
 use apprentice::routing::{Region, Route, Table};
 use apprentice::sim::Sim;
 use apprentice::staging::{Rule, Stages};
+use apprentice::talk::{ScriptedPerson, Target};
+use apprentice::words::{CAT_EMPTY, CAT_FOOD};
+use apprentice::world::{Cell, Dir, Pos};
 
 /// Spent seed (smoke range).
 const SEED: u64 = 101;
@@ -244,4 +249,163 @@ fn the_default_carries_the_felt_mushroom_behind_todays_table() {
     assert_eq!(mentored(Some(Table::today())), default);
     assert_eq!(raised(Some(Table::today())), raised(None));
     assert_eq!(raised_mind(felt(None)), raised(None));
+}
+
+/// Grounded language and map-imagery routes (docs/routing, D276, mark 3):
+/// attaching `.grounded(...)` behind `Table::today()` changes nothing at all
+/// (since routes 25–29 are off in `Table::today()` and `Net` uses its own
+/// salted seed `D51`), whereas `Table::grounded()` carries routes 25–29 in
+/// place of legacy mentor routes 6–9 and cutting each route isolates its
+/// channel.
+#[test]
+fn a_grounded_stack_behind_todays_table_changes_nothing() {
+    let grounded_today = || learner(Some(Table::today())).grounded(SEED, GroundedSettings::PINNED);
+    assert_eq!(mentored_mind(grounded_today()), mentored(None));
+    assert_eq!(raised_mind(grounded_today()), raised(None));
+}
+
+#[test]
+fn a_carried_grounded_stack_drives_e1_and_e3_and_route_cuts_isolate_each_channel() {
+    let mut mind = learner(Some(Table::grounded())).grounded(SEED, GroundedSettings::PINNED);
+    let mut sim = Sim::new(life::bushes(), SEED).expect("room");
+    let mut teacher = ScriptedPerson::new(SEED, GroundedSettings::PINNED.gaze.uniform_rate);
+    let vocab = teacher.vocabulary();
+    let food_said = Said {
+        voice: TEACHER_VOICE,
+        word: vocab[CAT_FOOD],
+    };
+    let empty_said = Said {
+        voice: TEACHER_VOICE,
+        word: vocab[CAT_EMPTY],
+    };
+
+    for _ in 0..800 {
+        let obs = sim.observe();
+        if let Some((_, word)) = teacher.decide_speech(&obs.view) {
+            mind.hear_target(
+                Target::Gaze,
+                Said {
+                    voice: TEACHER_VOICE,
+                    word,
+                },
+            );
+        }
+        let action = mind.act(&obs);
+        let outcome = sim.step(action);
+        mind.feel(&outcome);
+    }
+
+    assert_eq!(mind.meaning(food_said.word), None);
+
+    let mut view = [Cell::Wall; 9];
+    view[Observation::CENTER] = Cell::Empty;
+    view[1] = Cell::Food; // North
+    view[7] = Cell::Empty; // South
+    let probe_obs = Observation {
+        view,
+        energy: 80,
+        offset: Pos { x: 500, y: 500 },
+        warmth: 0,
+    };
+
+    for table in [
+        Table::grounded(),
+        Table::grounded().without(Route::MapToConcepts),
+        Table::grounded().asleep(Region::Hippocampus),
+        Table::grounded().without(Route::ConceptToPlan),
+    ] {
+        let mut m_food = mind.clone().routed(table);
+        m_food.new_world();
+        m_food.hear_target(Target::Here, food_said);
+        assert_eq!(
+            m_food.act(&probe_obs),
+            Action::Move(Dir::North),
+            "{table:?}"
+        );
+
+        let mut m_empty = mind.clone().routed(table);
+        m_empty.new_world();
+        m_empty.hear_target(Target::Here, empty_said);
+        assert_eq!(
+            m_empty.act(&probe_obs),
+            Action::Move(Dir::South),
+            "{table:?}"
+        );
+    }
+
+    let mut silent_probe = mind.clone();
+    silent_probe.new_world();
+    let silent_action = silent_probe.act(&probe_obs);
+
+    let mut cut_orient = mind
+        .clone()
+        .routed(Table::grounded().without(Route::ConceptToOrient));
+    cut_orient.new_world();
+    cut_orient.hear_target(Target::Here, food_said);
+    assert_eq!(cut_orient.act(&probe_obs), silent_action);
+
+    let far_obs = Observation {
+        view: [Cell::Empty; 9],
+        energy: 95,
+        offset: Pos { x: 0, y: 0 },
+        warmth: 0,
+    };
+    let mut food_here = [Cell::Empty; 9];
+    food_here[Observation::CENTER] = Cell::Food;
+    let mut distinct_from_silent = 0usize;
+
+    for (expected_dir, food_pos) in [
+        (Dir::North, Pos { x: 0, y: -4 }),
+        (Dir::South, Pos { x: 0, y: 4 }),
+        (Dir::East, Pos { x: 4, y: 0 }),
+        (Dir::West, Pos { x: -4, y: 0 }),
+    ] {
+        let mut mem_base = mind.clone();
+        mem_base
+            .model_mut()
+            .forget_maps(apprentice::model::Rates::default());
+        mem_base.drives_mut().curiosity = 0.0;
+        mem_base.new_world();
+        for _ in 0..4 {
+            let _ = mem_base.act(&Observation {
+                view: food_here,
+                energy: 95,
+                offset: food_pos,
+                warmth: 0,
+            });
+        }
+
+        let mut silent_far = mem_base.clone();
+        let silent_far_action = silent_far.act(&far_obs);
+        if silent_far_action != Action::Move(expected_dir) {
+            distinct_from_silent += 1;
+        }
+
+        let mut e3_full = mem_base.clone();
+        e3_full.hear_target(Target::Here, food_said);
+        assert_eq!(
+            e3_full.act(&far_obs),
+            Action::Move(expected_dir),
+            "{expected_dir:?}"
+        );
+
+        for cut in [
+            Table::grounded().without(Route::MapToConcepts),
+            Table::grounded().without(Route::ConceptToPlan),
+            Table::grounded().asleep(Region::Hippocampus),
+            Table::grounded().asleep(Region::Language),
+        ] {
+            let mut m = mem_base.clone().routed(cut);
+            m.hear_target(Target::Here, food_said);
+            assert_eq!(
+                m.act(&far_obs),
+                silent_far_action,
+                "{expected_dir:?} {cut:?}"
+            );
+        }
+    }
+    assert!(
+        distinct_from_silent >= 3,
+        "E3 map goal must change the silent action across cardinals (distinct={distinct_from_silent})"
+    );
 }

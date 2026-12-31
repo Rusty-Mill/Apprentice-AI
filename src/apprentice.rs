@@ -27,16 +27,24 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use crate::agent::Agent;
 use crate::body::{Action, Needs, Observation, Said, Word};
 use crate::caregiver::CRIES;
+use crate::concepts::{self, Concepts};
 use crate::curiosity::{Curiosity, Progression};
+use crate::e1;
+use crate::e3::{self, foveated_belief_input};
+use crate::gaze::{self, foveated_input, gaze_index};
 use crate::heat::{Heat, Warmth};
 use crate::hippo::Hippo;
 use crate::model::{Belief, KINDS, PredictiveCoding, Rates, WorldModel, error, kind, one_hot};
 use crate::mushroom::{Graft, Teach, Wired, Wiring};
+use crate::network::Net;
 use crate::neuromod::{Neuromod, Sensitivity, Signals, learn};
+use crate::physics::{SQUARES, input as physics_input, target as physics_target};
 use crate::rng::Rng;
 use crate::routing::{Region, Route, Table};
-use crate::sim::Outcome;
+use crate::sim::{Event, Outcome};
 use crate::staging::Stages;
+use crate::talk::Target;
+use crate::words::{self, Words};
 use crate::world::{Cell, Dir, Pos};
 
 /// An agent that also learns a world model, and lets experiments look at
@@ -272,6 +280,110 @@ impl Crier {
     }
 }
 
+/// Salted RNG seed offset for [`Grounded`]'s physics [`Net`] so enabling
+/// grounded language never consumes [`Apprentice`]'s tie-break RNG (`D51`, `D276`).
+pub const GROUNDED_NET_SALT: u64 = 0x6772_6e64_5f6e_6574;
+
+const GROUNDED_GOAL_FLOOR: f64 = 0.05;
+
+/// Off-by-default grounded language and map-imagery settings (`docs/routing`, `D276`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GroundedSettings {
+    pub concepts: concepts::Settings,
+    pub words: words::Settings,
+    pub gaze: gaze::Settings,
+    pub e1: e1::Settings,
+    pub e3: e3::Settings,
+}
+
+impl GroundedSettings {
+    /// Pinned Milestone `MC` candidate settings (`D248`, `D253`, `D256`, `D263`, `D265`, `D276`).
+    pub const PINNED: Self = Self {
+        concepts: concepts::Settings::PINNED,
+        words: words::Settings::PINNED,
+        gaze: gaze::Settings::PINNED,
+        e1: e1::Settings::PINNED,
+        e3: e3::Settings::PINNED,
+    };
+}
+
+impl Default for GroundedSettings {
+    fn default() -> Self {
+        Self::PINNED
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GroundedSpeech {
+    ByTarget { target: Target, word: Word },
+    ByPos { at: Pos, word: Word },
+}
+
+/// Off-by-default grounded `(Net, foveal Concepts, Words)` occupant inside
+/// [`Apprentice`], communicating only through routes 25–29 (`D276`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Grounded {
+    seed: u64,
+    settings: GroundedSettings,
+    net: Net,
+    concepts: Concepts,
+    words: Words,
+    step: u64,
+    queued: Vec<GroundedSpeech>,
+    active_goal: Option<(Word, f64)>,
+    last_gaze_concept: Option<(usize, usize)>,
+    pending_obs: Option<(Observation, Action)>,
+    ready_transition: Option<(Observation, Action, f64)>,
+}
+
+impl Grounded {
+    pub fn new(seed: u64, settings: GroundedSettings) -> Self {
+        let net = concepts::net(seed ^ GROUNDED_NET_SALT)
+            .expect("grounded 42-32-37 physics net dimensions are valid");
+        Self {
+            seed,
+            settings,
+            net,
+            concepts: Concepts::new(settings.concepts),
+            words: Words::new(settings.words),
+            step: 0,
+            queued: Vec::new(),
+            active_goal: None,
+            last_gaze_concept: None,
+            pending_obs: None,
+            ready_transition: None,
+        }
+    }
+
+    pub fn settings(&self) -> GroundedSettings {
+        self.settings
+    }
+
+    pub fn net(&self) -> &Net {
+        &self.net
+    }
+
+    pub fn concepts(&self) -> &Concepts {
+        &self.concepts
+    }
+
+    pub fn words(&self) -> &Words {
+        &self.words
+    }
+
+    pub fn words_mut(&mut self) -> &mut Words {
+        &mut self.words
+    }
+
+    pub fn active_goal(&self) -> Option<(Word, f64)> {
+        self.active_goal
+    }
+
+    pub fn last_gaze_concept(&self) -> Option<(usize, usize)> {
+        self.last_gaze_concept
+    }
+}
+
 /// The learner: acts on its own learned model, valence and volatility.
 /// Phase 2 and 3 use [`PredictiveCoding`]; phase 4 a [`crate::memory::Memory`].
 #[derive(Clone)]
@@ -321,6 +433,9 @@ pub struct Apprentice<M = PredictiveCoding> {
     /// Transient 1-step per-square map utility bonus (docs/e3, D262, D265); `None`
     /// by default, consumed after `plan` in `choose` with zero arithmetic when `None`.
     map_bonus: Option<HashMap<Pos, f64>>,
+    /// Off-by-default grounded language and map-imagery stack (docs/routing,
+    /// D276); `None` by default so today's apprentice adds nothing.
+    grounded: Option<Grounded>,
 }
 
 /// Meaning of a word on its first check, before what was seen is learned.
@@ -359,6 +474,7 @@ impl<M: WorldModel> Apprentice<M> {
             heat: None,
             dir_bonus: None,
             map_bonus: None,
+            grounded: None,
         }
     }
 
@@ -412,6 +528,49 @@ impl<M: WorldModel> Apprentice<M> {
     pub fn forget_hippo(&mut self) {
         if let Some(h) = &mut self.hippo {
             h.clear();
+        }
+    }
+
+    /// Wipes what the grounded `(Net, Concepts, Words)` occupant learned,
+    /// re-initialised as at birth; nothing if it has none (`D245`, `D276`).
+    pub fn forget_grounded(&mut self) {
+        if let Some(g) = &mut self.grounded {
+            *g = Grounded::new(g.seed, g.settings);
+        }
+    }
+
+    /// The same apprentice with the off-by-default grounded `(Net, Concepts,
+    /// Words)` stack (docs/routing, D276). Uses `seed ^ GROUNDED_NET_SALT` so
+    /// `Apprentice`'s RNG stream is untouched (`D51`). Behind [`Table::today`]
+    /// none of routes 25–29 carry; [`Table::grounded`] enables them in place
+    /// of legacy mentor routes 6–9.
+    pub fn grounded(mut self, seed: u64, settings: GroundedSettings) -> Self {
+        self.grounded = Some(Grounded::new(seed, settings));
+        self
+    }
+
+    /// Its grounded language and map-imagery occupant; `None` by default.
+    pub fn grounded_state(&self) -> Option<&Grounded> {
+        self.grounded.as_ref()
+    }
+
+    /// Mutable access to its grounded occupant (for `D147` lesion checks).
+    pub fn grounded_mut(&mut self) -> Option<&mut Grounded> {
+        self.grounded.as_mut()
+    }
+
+    /// Delivers a speaker utterance with an explicit [`Target`] along
+    /// [`Route::WordToConcepts`] (`D261`, `D276`); ignored when `grounded` is
+    /// `None` or [`Route::WordToConcepts`] does not carry.
+    pub fn hear_target(&mut self, target: Target, said: Said) {
+        if !self.carries(Route::WordToConcepts) {
+            return;
+        }
+        if let Some(g) = &mut self.grounded {
+            g.queued.push(GroundedSpeech::ByTarget {
+                target,
+                word: said.word,
+            });
         }
     }
 
@@ -837,6 +996,235 @@ impl<M: WorldModel> Apprentice<M> {
         self.goal = best.3;
         (best.0, best.1)
     }
+
+    fn grounded_before_act(&mut self, obs: &Observation) {
+        if self.grounded.is_none() {
+            return;
+        }
+        let carries_view = self.carries(Route::ViewToConcepts);
+        let carries_words = self.carries(Route::WordToConcepts);
+        let carries_orient = self.carries(Route::ConceptToOrient);
+        let carries_map = self.carries(Route::MapToConcepts);
+        let carries_plan = self.carries(Route::ConceptToPlan);
+        let known = if carries_map
+            && self.grounded.as_ref().is_some_and(|g| {
+                g.active_goal.is_some()
+                    || g.queued.iter().any(|q| match q {
+                        GroundedSpeech::ByTarget { target, .. } => *target == Target::Here,
+                        GroundedSpeech::ByPos { at, .. } => *at == obs.offset,
+                    })
+            }) {
+            self.model.known_beliefs()
+        } else {
+            Vec::new()
+        };
+
+        let mut new_map_bonus: Option<HashMap<Pos, f64>> = None;
+        let mut new_dir_bonus: Option<[f64; 4]> = None;
+
+        if let Some(g) = &mut self.grounded {
+            if let Some((prev_obs, prev_action, change)) = g.ready_transition.take()
+                && carries_view
+                && (obs.offset.x - prev_obs.offset.x).abs()
+                    + (obs.offset.y - prev_obs.offset.y).abs()
+                    <= 1
+            {
+                let x_phys = physics_input(&prev_obs, prev_action);
+                g.net.learn(&x_phys, &physics_target(obs, change));
+            }
+
+            let queued = std::mem::take(&mut g.queued);
+            let mut teaching_words = Vec::new();
+            let mut query_word = None;
+            if carries_words {
+                for item in queued {
+                    match item {
+                        GroundedSpeech::ByTarget {
+                            target: Target::Here,
+                            word,
+                        } => query_word = Some(word),
+                        GroundedSpeech::ByTarget {
+                            target: Target::Gaze | Target::Offset { .. },
+                            word,
+                        } => teaching_words.push(word),
+                        GroundedSpeech::ByPos { at, word } => {
+                            if at == obs.offset {
+                                query_word = Some(word);
+                            } else {
+                                teaching_words.push(word);
+                            }
+                        }
+                    }
+                }
+                if let Some(word) = query_word {
+                    g.active_goal = Some((word, 1.0));
+                }
+            }
+
+            if let Some((word, trace)) = g.active_goal
+                && trace > 0.0
+            {
+                let (mean_known_r, has_known) = if carries_map && !known.is_empty() {
+                    let mut scores = Vec::with_capacity(known.len());
+                    let mut sum = 0.0;
+                    for &(pos, belief) in &known {
+                        let neighbours = if g.settings.gaze.surround > 0.0 {
+                            std::array::from_fn(|slot| {
+                                if slot == Observation::CENTER {
+                                    Some(belief)
+                                } else {
+                                    let (ox, oy) = Observation::view_delta(slot);
+                                    let np = pos.shift(ox, oy);
+                                    known
+                                        .binary_search_by_key(&(np.y, np.x), |(p, _)| (p.y, p.x))
+                                        .ok()
+                                        .map(|idx| known[idx].1)
+                                }
+                            })
+                        } else {
+                            [None; SQUARES]
+                        };
+                        let x_mem = foveated_belief_input(
+                            &belief,
+                            &neighbours,
+                            g.settings.gaze.focus,
+                            g.settings.gaze.surround,
+                        );
+                        let h_mem = g.net.hidden(&x_mem);
+                        let r = g
+                            .concepts
+                            .nearest(&h_mem)
+                            .map_or(0.0, |c| g.words.match_concept(word, c));
+                        scores.push((pos, r));
+                        sum += r;
+                    }
+                    let mean = sum / (scores.len() as f64);
+                    if carries_plan && g.settings.e3.map_gain > 0.0 {
+                        let scale = g.settings.e3.map_gain * trace;
+                        let mut bonuses = HashMap::new();
+                        for (pos, r) in scores {
+                            if r > mean {
+                                let b = scale * (r - mean);
+                                if b > 0.0 {
+                                    bonuses.insert(pos, b);
+                                }
+                            }
+                        }
+                        if !bonuses.is_empty() {
+                            new_map_bonus = Some(bonuses);
+                        }
+                    }
+                    (mean, true)
+                } else {
+                    (0.0, false)
+                };
+
+                if carries_orient && carries_view && g.settings.e1.orient_gain > 0.0 {
+                    let baseline = if has_known { mean_known_r } else { 0.0 };
+                    let mut r = [0.0; 4];
+                    let mut walkable = [false; 4];
+                    let mut count = 0usize;
+                    let mut sum = 0.0;
+                    let mut any_above = false;
+                    for (i, dir) in Dir::ALL.into_iter().enumerate() {
+                        if obs.toward(dir) != Cell::Wall {
+                            walkable[i] = true;
+                            count += 1;
+                            let x_dir = foveated_input(
+                                &obs.view,
+                                dir.delta(),
+                                g.settings.gaze.focus,
+                                g.settings.gaze.surround,
+                            );
+                            let h_dir = g.net.hidden(&x_dir);
+                            let score = g
+                                .concepts
+                                .nearest(&h_dir)
+                                .map_or(0.0, |c| g.words.match_concept(word, c));
+                            if score > baseline {
+                                any_above = true;
+                            }
+                            r[i] = score;
+                            sum += score;
+                        }
+                    }
+                    if count > 0 && any_above {
+                        let mean = sum / (count as f64);
+                        let scale = g.settings.e1.orient_gain * trace;
+                        let mut dir_bonus = [0.0; 4];
+                        let mut non_zero = false;
+                        for ((slot, &is_walkable), &ri) in
+                            dir_bonus.iter_mut().zip(&walkable).zip(&r)
+                        {
+                            if is_walkable {
+                                let b = scale * (ri - mean);
+                                *slot = b;
+                                if b != 0.0 {
+                                    non_zero = true;
+                                }
+                            }
+                        }
+                        if non_zero {
+                            new_dir_bonus = Some(dir_bonus);
+                        }
+                    }
+                }
+            }
+
+            if carries_view {
+                let (g_slot, _) = gaze_index(&obs.view);
+                let g_delta = Observation::view_delta(g_slot);
+                let x_fov = foveated_input(
+                    &obs.view,
+                    g_delta,
+                    g.settings.gaze.focus,
+                    g.settings.gaze.surround,
+                );
+                let h_fov = g.net.hidden(&x_fov);
+                let winner = g.concepts.win(&h_fov, g.step);
+                g.last_gaze_concept = Some((g_slot, winner));
+                let n_concepts = g.concepts.list().len();
+                if carries_words {
+                    if teaching_words.is_empty() {
+                        g.words.step(winner, n_concepts, None);
+                    } else {
+                        for w in teaching_words {
+                            g.words.step(winner, n_concepts, Some(w));
+                        }
+                    }
+                }
+                g.step += 1;
+            } else {
+                g.last_gaze_concept = None;
+            }
+        }
+
+        if let Some(bonuses) = new_map_bonus {
+            self.map_bonus = Some(bonuses);
+        }
+        if let Some(bonus) = new_dir_bonus {
+            self.dir_bonus = Some(bonus);
+        }
+    }
+
+    fn grounded_after_choose(&mut self, obs: &Observation, action: Action) {
+        if self.grounded.is_none() {
+            return;
+        }
+        let carries_view = self.carries(Route::ViewToConcepts);
+        let language_awake = self.is_awake(Region::Language);
+        if let Some(g) = &mut self.grounded {
+            g.pending_obs = carries_view.then_some((*obs, action));
+            if language_awake && let Some((word, trace)) = g.active_goal {
+                let next_trace = trace * g.settings.e3.word_decay;
+                if next_trace < GROUNDED_GOAL_FLOOR {
+                    g.active_goal = None;
+                } else {
+                    g.active_goal = Some((word, next_trace));
+                }
+            }
+        }
+    }
 }
 
 impl<M: WorldModel> Agent for Apprentice<M> {
@@ -845,6 +1233,7 @@ impl<M: WorldModel> Agent for Apprentice<M> {
         if let Some(s) = &mut self.stages {
             s.advance();
         }
+        self.grounded_before_act(obs);
         self.learn_volatility(obs);
         if let Some(h) = &mut self.heat {
             h.see(obs);
@@ -883,6 +1272,7 @@ impl<M: WorldModel> Agent for Apprentice<M> {
             c.before = c.now;
         }
         let (action, tried) = self.choose(obs);
+        self.grounded_after_choose(obs, action);
         if let Some(h) = &mut self.heat {
             h.plan(action, obs);
         }
@@ -900,6 +1290,27 @@ impl<M: WorldModel> Agent for Apprentice<M> {
     }
 
     fn feel(&mut self, outcome: &Outcome) {
+        let carries_grounded_view = self.carries(Route::ViewToConcepts);
+        let language_awake = self.is_awake(Region::Language);
+        if let Some(g) = &mut self.grounded {
+            let prev = g.pending_obs.take();
+            if outcome.slept {
+                g.ready_transition = None;
+                if language_awake {
+                    g.active_goal = None;
+                }
+            } else {
+                if language_awake && outcome.event == Event::Ate {
+                    g.active_goal = None;
+                }
+                if carries_grounded_view && let Some((prev_obs, prev_action)) = prev {
+                    let change = f64::from(outcome.energy) - f64::from(prev_obs.energy);
+                    g.ready_transition = Some((prev_obs, prev_action, change));
+                } else {
+                    g.ready_transition = None;
+                }
+            }
+        }
         if let (true, Some(h)) = (outcome.slept, &mut self.hippo) {
             h.jump();
         }
@@ -986,6 +1397,14 @@ impl<M: WorldModel> Agent for Apprentice<M> {
         if self.carries(Route::WordToModel) {
             self.model.hear(at, said);
         }
+        if self.carries(Route::WordToConcepts)
+            && let Some(g) = &mut self.grounded
+        {
+            g.queued.push(GroundedSpeech::ByPos {
+                at,
+                word: said.word,
+            });
+        }
     }
 
     /// The map it is using names the world it thinks it is in.
@@ -996,6 +1415,12 @@ impl<M: WorldModel> Agent for Apprentice<M> {
     fn new_world(&mut self) {
         if let Some(h) = &mut self.hippo {
             h.jump();
+        }
+        if let Some(g) = &mut self.grounded {
+            g.active_goal = None;
+            g.queued.clear();
+            g.pending_obs = None;
+            g.ready_transition = None;
         }
     }
 }
@@ -1052,7 +1477,6 @@ mod tests {
     use super::*;
     use crate::agent::ReflexAgent;
     use crate::body::VIEW;
-    use crate::sim::Event;
 
     const ORIGIN: Pos = Pos { x: 0, y: 0 };
 
@@ -1242,6 +1666,143 @@ mod tests {
         assert_eq!(a.heat(), Some(&Heat::new(Warmth::TUNED)));
         a.forget_hippo();
         assert_eq!(a.hippo(), Some(&Hippo::new(7)));
+    }
+
+    #[test]
+    fn grounded_routes_isolate_each_channel_and_forget_grounded_resets_to_birth() {
+        let birth = Grounded::new(7, GroundedSettings::PINNED);
+        let mut view = [Cell::Wall; VIEW * VIEW];
+        view[Observation::CENTER] = Cell::Empty;
+        view[1] = Cell::Food; // North
+        view[7] = Cell::Empty; // South
+        let o1 = Observation {
+            warmth: 0,
+            view,
+            energy: 60,
+            offset: ORIGIN,
+        };
+        let o2 = Observation {
+            offset: Pos { x: 0, y: 1 },
+            energy: 58,
+            ..o1
+        };
+
+        // 1. Behind Table::today(), none of routes 25..=29 carry: Grounded stays at birth.
+        let mut behind_today = taught(0.0)
+            .grounded(7, GroundedSettings::PINNED)
+            .routed(Table::today());
+        behind_today.hear_target(Target::Gaze, FOOD_WORD);
+        behind_today.act(&o1);
+        behind_today.feel(&felt(58));
+        behind_today.act(&o2);
+        assert_eq!(behind_today.grounded_state(), Some(&birth));
+
+        // 2. Language asleep freezes Net, Concepts, Words, and goal trace bit-for-bit.
+        let mut asleep = taught(0.0)
+            .grounded(7, GroundedSettings::PINNED)
+            .routed(Table::grounded().asleep(Region::Language));
+        asleep.hear_target(Target::Gaze, FOOD_WORD);
+        asleep.act(&o1);
+        asleep.feel(&felt(58));
+        asleep.hear_target(Target::Here, FOOD_WORD);
+        asleep.act(&o2);
+        assert_eq!(asleep.grounded_state(), Some(&birth));
+
+        // 3. ViewToConcepts cut freezes Net and Concepts; WordToConcepts cut freezes Words.
+        let mut no_view = taught(0.0)
+            .grounded(7, GroundedSettings::PINNED)
+            .routed(Table::grounded().without(Route::ViewToConcepts));
+        no_view.hear_target(Target::Gaze, FOOD_WORD);
+        no_view.act(&o1);
+        assert!(
+            no_view
+                .grounded_state()
+                .unwrap()
+                .concepts()
+                .list()
+                .is_empty()
+        );
+        assert!(
+            !no_view
+                .grounded_state()
+                .unwrap()
+                .words()
+                .heard(FOOD_WORD.word)
+        );
+
+        let mut no_words = taught(0.0)
+            .grounded(7, GroundedSettings::PINNED)
+            .routed(Table::grounded().without(Route::WordToConcepts));
+        no_words.hear_target(Target::Gaze, FOOD_WORD);
+        no_words.act(&o1);
+        assert_eq!(
+            no_words.grounded_state().unwrap().concepts().list().len(),
+            1
+        );
+        assert!(
+            !no_words
+                .grounded_state()
+                .unwrap()
+                .words()
+                .heard(FOOD_WORD.word)
+        );
+
+        // 4. Full Table::grounded() learns Net, Concepts, Words, drives E1 orienting,
+        //    stops orienting when ConceptToOrient is cut, and resets cleanly on forget_grounded.
+        let fast_settings = GroundedSettings {
+            concepts: concepts::Settings {
+                recruit: 0.2,
+                cap: 80,
+            },
+            ..GroundedSettings::PINNED
+        };
+        let fast_birth = Grounded::new(7, fast_settings);
+        let empty_word = Said {
+            voice: crate::body::Voice(0),
+            word: Word(8),
+        };
+        let mut g = taught(0.0)
+            .grounded(7, fast_settings)
+            .routed(Table::grounded());
+        for step in 0..12 {
+            let is_food = step % 2 == 0;
+            g.hear_target(Target::Gaze, if is_food { FOOD_WORD } else { empty_word });
+            let base = if is_food { o1 } else { open(60) };
+            let cur = Observation {
+                offset: Pos { x: 0, y: step % 2 },
+                ..base
+            };
+            g.act(&cur);
+            g.feel(&felt(58));
+        }
+        assert!(g.grounded_state().unwrap().concepts().list().len() >= 2);
+        assert!(g.grounded_state().unwrap().words().heard(FOOD_WORD.word));
+        assert_ne!(g.grounded_state().unwrap().net(), fast_birth.net());
+
+        let probe = Observation {
+            energy: 95,
+            offset: Pos { x: 20, y: 20 },
+            ..o1
+        };
+        let mut oriented = g.clone();
+        oriented.new_world();
+        oriented.hear_target(Target::Here, FOOD_WORD);
+        assert_eq!(oriented.act(&probe), Action::Move(Dir::North));
+
+        let mut silent = g.clone();
+        silent.new_world();
+        let silent_action = silent.act(&probe);
+        assert_ne!(silent_action, Action::Move(Dir::North));
+
+        let mut orient_cut = g
+            .clone()
+            .routed(Table::grounded().without(Route::ConceptToOrient));
+        orient_cut.new_world();
+        orient_cut.hear_target(Target::Here, FOOD_WORD);
+        assert_eq!(orient_cut.act(&probe), silent_action);
+
+        g.forget_grounded();
+        assert_eq!(g.grounded_state(), Some(&fast_birth));
     }
 
     #[test]
