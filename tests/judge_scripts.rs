@@ -137,7 +137,8 @@ fn active_scripts_fail_closed_when_parked_and_reach_build_when_wired() {
             assert!(calls.is_empty(), "{script} called cargo: {calls}");
         } else {
             assert!(
-                calls.starts_with("build --release --bin "),
+                calls.starts_with("build --release --bin ")
+                    || calls.starts_with("build --release --locked --bin "),
                 "{script} wired on a judge PR did not reach cargo build: {calls}"
             );
         }
