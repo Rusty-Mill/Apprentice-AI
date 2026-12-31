@@ -433,8 +433,8 @@ pub struct Apprentice<M = PredictiveCoding> {
     /// Transient 1-step per-square map utility bonus (docs/e3, D262, D265); `None`
     /// by default, consumed after `plan` in `choose` with zero arithmetic when `None`.
     map_bonus: Option<HashMap<Pos, f64>>,
-    /// Off-by-default grounded language and map-imagery stack (docs/routing,
-    /// D276); `None` by default so today's apprentice adds nothing.
+    /// Grounded language and map-imagery stack (docs/routing, D276, on by
+    /// default per D278); `None` without one ([`Self::without_grounded`]).
     grounded: Option<Grounded>,
 }
 
@@ -474,7 +474,7 @@ impl<M: WorldModel> Apprentice<M> {
             heat: None,
             dir_bonus: None,
             map_bonus: None,
-            grounded: None,
+            grounded: Some(Grounded::new(seed, GroundedSettings::PINNED)),
         }
     }
 
@@ -539,13 +539,25 @@ impl<M: WorldModel> Apprentice<M> {
         }
     }
 
-    /// The same apprentice with the off-by-default grounded `(Net, Concepts,
-    /// Words)` stack (docs/routing, D276). Uses `seed ^ GROUNDED_NET_SALT` so
-    /// `Apprentice`'s RNG stream is untouched (`D51`). Behind [`Table::today`]
-    /// none of routes 25–29 carry; [`Table::grounded`] enables them in place
-    /// of legacy mentor routes 6–9.
+    /// The same apprentice with the grounded `(Net, Concepts, Words)` stack
+    /// configured to `settings` (docs/routing, D276, on by default at
+    /// [`GroundedSettings::PINNED`] per D278). Uses `seed ^ GROUNDED_NET_SALT`
+    /// so `Apprentice`'s RNG stream is untouched (`D51`).
     pub fn grounded(mut self, seed: u64, settings: GroundedSettings) -> Self {
-        self.grounded = Some(Grounded::new(seed, settings));
+        if self
+            .grounded
+            .as_ref()
+            .is_none_or(|g| g.seed != seed || g.settings != settings)
+        {
+            self.grounded = Some(Grounded::new(seed, settings));
+        }
+        self
+    }
+
+    /// The same apprentice with no grounded language/map-imagery occupant:
+    /// plain / legacy baselines name it explicitly (`D278`).
+    pub fn without_grounded(mut self) -> Self {
+        self.grounded = None;
         self
     }
 
@@ -692,9 +704,10 @@ impl<M: WorldModel> Apprentice<M> {
         }
     }
 
-    /// Whether `route` carries; every route does without a table or stages.
+    /// Whether `route` carries; without an explicit table, [`Table::today`]
+    /// governs so unrouted `Apprentice` matches `Table::today()` (`D76`, `D278`).
     fn carries(&self, route: Route) -> bool {
-        self.table().is_none_or(|t| t.carries(route))
+        self.table().unwrap_or_else(Table::today).carries(route)
     }
 
     /// Whether `region` is awake; every region is without a table or stages.
@@ -1687,15 +1700,18 @@ mod tests {
             ..o1
         };
 
-        // 1. Behind Table::today(), none of routes 25..=29 carry: Grounded stays at birth.
-        let mut behind_today = taught(0.0)
+        // 1. Grounded is on by default (D278), removed by without_grounded(), and
+        //    behind Table::legacy_mentor() none of routes 25..=29 carry so Grounded stays at birth.
+        assert!(taught(0.0).grounded_state().is_some());
+        assert!(taught(0.0).without_grounded().grounded_state().is_none());
+        let mut behind_legacy = taught(0.0)
             .grounded(7, GroundedSettings::PINNED)
-            .routed(Table::today());
-        behind_today.hear_target(Target::Gaze, FOOD_WORD);
-        behind_today.act(&o1);
-        behind_today.feel(&felt(58));
-        behind_today.act(&o2);
-        assert_eq!(behind_today.grounded_state(), Some(&birth));
+            .routed(Table::legacy_mentor());
+        behind_legacy.hear_target(Target::Gaze, FOOD_WORD);
+        behind_legacy.act(&o1);
+        behind_legacy.feel(&felt(58));
+        behind_legacy.act(&o2);
+        assert_eq!(behind_legacy.grounded_state(), Some(&birth));
 
         // 2. Language asleep freezes Net, Concepts, Words, and goal trace bit-for-bit.
         let mut asleep = taught(0.0)
@@ -1936,7 +1952,7 @@ mod tests {
 
     #[test]
     fn a_word_means_what_was_seen_where_it_was_said() {
-        let mut a = taught(0.0);
+        let mut a = taught(0.0).routed(Table::legacy_mentor());
         assert_eq!(a.meaning(FOOD_WORD.word), None);
         let mut view = [Cell::Empty; VIEW * VIEW];
         view[5] = Cell::Food; // east
@@ -1951,7 +1967,7 @@ mod tests {
 
     #[test]
     fn a_word_said_out_of_view_waits_to_be_checked() {
-        let mut a = taught(0.0);
+        let mut a = taught(0.0).routed(Table::legacy_mentor());
         a.hear(Pos { x: 5, y: 0 }, FOOD_WORD);
         a.act(&open(20));
         assert_eq!(a.meaning(FOOD_WORD.word), None);
@@ -1960,7 +1976,7 @@ mod tests {
 
     #[test]
     fn a_hungry_apprentice_follows_a_word_it_knows() {
-        let mut a = taught(0.0);
+        let mut a = taught(0.0).routed(Table::legacy_mentor());
         a.lexicon.insert(FOOD_WORD.word, one_hot(Cell::Food));
         a.hear(Pos { x: 0, y: -4 }, FOOD_WORD);
         assert_eq!(a.act(&open(20)), Action::Move(Dir::North));
@@ -1968,7 +1984,7 @@ mod tests {
 
     #[test]
     fn its_goal_is_the_square_it_heads_for_and_none_after_resting() {
-        let mut a = taught(0.0);
+        let mut a = taught(0.0).routed(Table::legacy_mentor());
         a.lexicon.insert(FOOD_WORD.word, one_hot(Cell::Food));
         let food = Pos { x: 0, y: -4 };
         a.hear(food, FOOD_WORD);
@@ -2057,10 +2073,15 @@ mod tests {
 
     #[test]
     fn an_unknown_word_draws_nothing() {
-        let mut told = taught(0.0);
+        let mut told = taught(0.0).routed(Table::legacy_mentor());
         told.hear(Pos { x: 0, y: -4 }, FOOD_WORD);
         let plans = told.plan(&open(20), 1.0);
-        assert_eq!(plans, taught(0.0).plan(&open(20), 1.0));
+        assert_eq!(
+            plans,
+            taught(0.0)
+                .routed(Table::legacy_mentor())
+                .plan(&open(20), 1.0)
+        );
     }
 
     #[test]
@@ -2179,13 +2200,18 @@ mod tests {
         a.tended();
         assert_eq!(a.signals().bonding, 0.0);
 
-        let mut a = routed(Table::today().without(Route::Word));
+        let mut a = routed(Table::legacy_mentor().without(Route::Word));
         let said = Said {
             voice: crate::body::Voice(0),
             word: Word(1),
         };
         a.hear(ORIGIN, said);
         assert!(a.told.is_empty());
+
+        let mut a = routed(Table::today().without(Route::WordToConcepts));
+        a.hear_target(Target::Here, said);
+        a.act(&open(50));
+        assert_eq!(a.grounded_state().and_then(|g| g.active_goal()), None);
 
         let mut a = routed(Table::today().without(Route::Needs)).crying(CryDrive::default());
         let needs = Needs {

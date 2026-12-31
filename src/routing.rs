@@ -127,10 +127,43 @@ impl Route {
         Route::ConceptToPlan,
     ];
 
-    /// The routes of today's brain (docs/routing § Today's routes): every
-    /// route. The gain routes went on by default (D82, D83); the
-    /// mushroom's, felt-taught, went on by default (D94, D95).
-    pub const TODAY: [Route; 24] = [
+    /// The routes of today's brain (docs/routing § Today's routes): 25 routes.
+    /// The gain routes went on by default (D82, D83); the felt-taught mushroom
+    /// went on by default (D94, D95); the grounded language and map-imagery
+    /// routes (25–29) replaced legacy cell-kind mentor routes (6–9) by default
+    /// (D278), while [`Self::LEGACY_MENTOR`] preserves routes 1–24.
+    pub const TODAY: [Route; 25] = [
+        Route::View,
+        Route::ForecastToVolatility,
+        Route::Hunger,
+        Route::Surprise,
+        Route::Need,
+        Route::ForecastToPlan,
+        Route::Values,
+        Route::Needs,
+        Route::Cry,
+        Route::Slept,
+        Route::Fed,
+        Route::Felt,
+        Route::Reward,
+        Route::RewardToCry,
+        Route::Tended,
+        Route::Gain,
+        Route::GainToCry,
+        Route::ViewToMushroom,
+        Route::RewardToMushroom,
+        Route::Approach,
+        Route::ViewToConcepts,
+        Route::WordToConcepts,
+        Route::ConceptToOrient,
+        Route::MapToConcepts,
+        Route::ConceptToPlan,
+    ];
+
+    /// Pre-`D278` 24-route table carrying legacy cell-kind [`crate::mentor::Mentor`]
+    /// routes 6–9 (`ViewToWords`, `Word`, `WordToModel`, `Meaning`) and cutting
+    /// grounded routes 25–29 (`D278`).
+    pub const LEGACY_MENTOR: [Route; 24] = [
         Route::View,
         Route::ForecastToVolatility,
         Route::Hunger,
@@ -212,30 +245,44 @@ pub struct Table {
     awake: u16,
 }
 
+const fn mask_of<const N: usize>(list: &[Route; N]) -> u32 {
+    let mut m = 0u32;
+    let mut i = 0;
+    while i < N {
+        m |= list[i].bit();
+        i += 1;
+    }
+    m
+}
+
+const TODAY_MASK: u32 = mask_of(&Route::TODAY);
+const LEGACY_MENTOR_MASK: u32 = mask_of(&Route::LEGACY_MENTOR);
+
 impl Table {
-    /// Every route of today's apprentice, every region awake: behaves
-    /// exactly as no table.
-    pub fn today() -> Self {
+    /// Every route of today's apprentice (25 routes, grounded language and
+    /// map imagery on, legacy cell-kind mentor routes 6–9 off, D278), every
+    /// region awake: behaves exactly as no table.
+    pub const fn today() -> Self {
         Self {
-            routes: Route::TODAY.iter().fold(0, |m, r| m | r.bit()),
+            routes: TODAY_MASK,
             awake: u16::MAX,
         }
     }
 
-    /// Off-by-default grounded language and map-imagery table (docs/routing,
-    /// D276): today's routes with grounded routes 25–29 in place of legacy
-    /// cell-kind mentor routes 6–9 (`D147`, `D260`).
-    pub fn grounded() -> Self {
+    /// Grounded language and map-imagery table (`D276`, now equal to
+    /// [`Self::today`] under `D278`).
+    pub const fn grounded() -> Self {
         Self::today()
-            .without(Route::ViewToWords)
-            .without(Route::Word)
-            .without(Route::WordToModel)
-            .without(Route::Meaning)
-            .with(Route::ViewToConcepts)
-            .with(Route::WordToConcepts)
-            .with(Route::ConceptToOrient)
-            .with(Route::MapToConcepts)
-            .with(Route::ConceptToPlan)
+    }
+
+    /// Explicit 24-route table for legacy cell-kind [`crate::mentor::Mentor`]
+    /// experiments (`1..=24`, carrying routes 6–9 and cutting grounded routes
+    /// 25–29, `D278`).
+    pub const fn legacy_mentor() -> Self {
+        Self {
+            routes: LEGACY_MENTOR_MASK,
+            awake: u16::MAX,
+        }
     }
 
     /// The same table with `route`.
@@ -321,18 +368,9 @@ mod tests {
     }
 
     #[test]
-    fn grounded_table_replaces_legacy_mentor_routes_while_today_is_unchanged() {
+    fn today_is_grounded_while_legacy_mentor_preserves_routes_six_to_nine() {
         let today = Table::today();
-        for r in [
-            Route::ViewToConcepts,
-            Route::WordToConcepts,
-            Route::ConceptToOrient,
-            Route::MapToConcepts,
-            Route::ConceptToPlan,
-        ] {
-            assert!(!today.carries(r), "{r:?} must stay off in Table::today()");
-        }
-        let g = Table::grounded();
+        assert_eq!(today, Table::grounded());
         for r in [
             Route::ViewToWords,
             Route::Word,
@@ -340,8 +378,8 @@ mod tests {
             Route::Meaning,
         ] {
             assert!(
-                !g.carries(r),
-                "legacy {r:?} must be cut in Table::grounded()"
+                !today.carries(r),
+                "legacy {r:?} must be off in Table::today() (D278)"
             );
         }
         for r in [
@@ -351,9 +389,21 @@ mod tests {
             Route::MapToConcepts,
             Route::ConceptToPlan,
         ] {
-            assert!(g.carries(r), "{r:?} must carry in Table::grounded()");
+            assert!(
+                today.carries(r),
+                "{r:?} must carry in Table::today() (D278)"
+            );
         }
-        let lang_asleep = g.asleep(Region::Language);
+
+        let legacy = Table::legacy_mentor();
+        for r in Route::ALL {
+            assert_eq!(
+                legacy.carries(r),
+                Route::LEGACY_MENTOR.contains(&r),
+                "{r:?}"
+            );
+        }
+        let lang_asleep = today.asleep(Region::Language);
         for r in [
             Route::ViewToConcepts,
             Route::WordToConcepts,
@@ -366,7 +416,7 @@ mod tests {
                 "{r:?} must stop when Language sleeps"
             );
         }
-        let hippo_asleep = g.asleep(Region::Hippocampus);
+        let hippo_asleep = today.asleep(Region::Hippocampus);
         assert!(!hippo_asleep.carries(Route::MapToConcepts));
         assert!(hippo_asleep.carries(Route::ViewToConcepts));
         assert!(hippo_asleep.carries(Route::ConceptToOrient));

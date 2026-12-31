@@ -192,6 +192,7 @@ impl E3Mind {
     /// Wraps an already-configured [`Learner`] (such as one built from custom
     /// [`crate::dials::Dials`] and routed via [`companion_table`], `D275`).
     pub fn with_learner(learner: Learner, seed: u64, life: Life) -> Result<Self, E3Error> {
+        let learner = learner.without_grounded();
         let net = concepts::net(seed)?;
         let concepts = Concepts::new(life.concepts);
         let words = Words::new(life.words);

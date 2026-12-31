@@ -77,9 +77,51 @@ fn raised_mind(mind: Learner) -> String {
     format!("{:?}", (moments, mind.cry_worth(), mind.signals()))
 }
 
+/// A shared-attention `ScriptedPerson` that names gaze and periodically asks
+/// `:here Food`, 600 steps: every step's position and outcome, the map in use,
+/// and the final signals (`D278`).
+fn spoken(table: Option<Table>) -> String {
+    spoken_mind(learner(table))
+}
+
+fn spoken_mind(mut mind: Learner) -> String {
+    let mut sim = Sim::new(life::bushes(), SEED).expect("room");
+    let mut teacher = ScriptedPerson::new(SEED, GroundedSettings::PINNED.gaze.uniform_rate);
+    let food_word = teacher.vocabulary()[CAT_FOOD];
+    mind.new_world();
+    let mut log = Vec::new();
+    for t in 0..600usize {
+        let obs = sim.observe();
+        if t >= 200 && t.is_multiple_of(40) {
+            mind.hear_target(
+                Target::Here,
+                Said {
+                    voice: TEACHER_VOICE,
+                    word: food_word,
+                },
+            );
+        } else if let Some((_, word)) = teacher.decide_speech(&obs.view) {
+            mind.hear_target(
+                Target::Gaze,
+                Said {
+                    voice: TEACHER_VOICE,
+                    word,
+                },
+            );
+        }
+        let action = mind.act(&obs);
+        let outcome = sim.step(action);
+        mind.feel(&outcome);
+        log.push((sim.pos(), outcome));
+    }
+    format!("{:?}", (log, mind.place(), mind.signals()))
+}
+
 #[test]
 fn todays_table_changes_nothing_with_a_mentor() {
     assert_eq!(mentored(Some(Table::today())), mentored(None));
+    assert_eq!(spoken(Some(Table::today())), spoken(None));
+    assert_ne!(mentored(Some(Table::legacy_mentor())), mentored(None));
 }
 
 #[test]
@@ -95,14 +137,18 @@ fn a_missing_route_or_sleeping_region_changes_the_life() {
         Table::today().without(Route::Cry),
         Table::today().asleep(Region::Language),
     ] {
-        // Language asleep shows only with a mentor; the rest in either life.
+        // Language asleep shows with a speaker; the rest in a caregiver life.
         let (with, without) = if table.is_awake(Region::Language) {
             (raised(Some(table)), plain.clone())
         } else {
-            (mentored(Some(table)), mentored(None))
+            (spoken(Some(table)), spoken(None))
         };
         assert_ne!(with, without, "{table:?}");
     }
+    assert_ne!(
+        mentored(Some(Table::legacy_mentor().asleep(Region::Language))),
+        mentored(Some(Table::legacy_mentor()))
+    );
 }
 
 /// Neuromod routes (docs/neuromod-routes, D76, mark U3; on by default, D82).
@@ -251,22 +297,50 @@ fn the_default_carries_the_felt_mushroom_behind_todays_table() {
     assert_eq!(raised_mind(felt(None)), raised(None));
 }
 
-/// Grounded language and map-imagery routes (docs/routing, D276, mark 3):
-/// attaching `.grounded(...)` behind `Table::today()` changes nothing at all
-/// (since routes 25–29 are off in `Table::today()` and `Net` uses its own
-/// salted seed `D51`), whereas `Table::grounded()` carries routes 25–29 in
-/// place of legacy mentor routes 6–9 and cutting each route isolates its
-/// channel.
+/// Today's table without the five grounded routes (`25..=29`).
+fn ungrounded_table() -> Table {
+    Table::today()
+        .without(Route::ViewToConcepts)
+        .without(Route::WordToConcepts)
+        .without(Route::ConceptToOrient)
+        .without(Route::MapToConcepts)
+        .without(Route::ConceptToPlan)
+}
+
+/// Grounded language and map-imagery routes (docs/routing, D276, D278, mark 3):
+/// behind a table without routes 25–29 (`ungrounded_table()` or `Table::legacy_mentor()`),
+/// the default grounded occupant changes nothing vs `without_grounded()`, while
+/// the default apprentice behind `Table::today()` (`== Table::grounded()`) lives
+/// identically to one with no table (`None`).
 #[test]
-fn a_grounded_stack_behind_todays_table_changes_nothing() {
-    let grounded_today = || learner(Some(Table::today())).grounded(SEED, GroundedSettings::PINNED);
-    assert_eq!(mentored_mind(grounded_today()), mentored(None));
-    assert_eq!(raised_mind(grounded_today()), raised(None));
+fn a_grounded_stack_behind_a_table_without_its_routes_changes_nothing() {
+    let cut = ungrounded_table();
+    assert_eq!(
+        spoken_mind(learner(Some(cut))),
+        spoken_mind(learner(Some(cut)).without_grounded())
+    );
+    assert_eq!(
+        raised_mind(learner(Some(cut))),
+        raised_mind(learner(Some(cut)).without_grounded())
+    );
+    let leg = Table::legacy_mentor();
+    assert_eq!(
+        mentored_mind(learner(Some(leg))),
+        mentored_mind(learner(Some(leg)).without_grounded())
+    );
+}
+
+#[test]
+fn the_default_carries_the_grounded_routes_behind_todays_table() {
+    let default = spoken(None);
+    assert_eq!(spoken(Some(Table::today())), default);
+    assert_eq!(spoken(Some(Table::grounded())), default);
+    assert_ne!(spoken(Some(ungrounded_table())), default);
 }
 
 #[test]
 fn a_carried_grounded_stack_drives_e1_and_e3_and_route_cuts_isolate_each_channel() {
-    let mut mind = learner(Some(Table::grounded())).grounded(SEED, GroundedSettings::PINNED);
+    let mut mind = learner(None);
     let mut sim = Sim::new(life::bushes(), SEED).expect("room");
     let mut teacher = ScriptedPerson::new(SEED, GroundedSettings::PINNED.gaze.uniform_rate);
     let vocab = teacher.vocabulary();
