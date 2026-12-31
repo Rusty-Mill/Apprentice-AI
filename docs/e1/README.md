@@ -1,4 +1,4 @@
-# E1 behavioural directional comprehension & LLM-swap mark (card #1736, D145, D147, D239, D240, D260, D261, D263, D264, D271, D273)
+# E1 behavioural directional comprehension & LLM-swap mark (card #1736, D145, D147, D239, D240, D260, D261, D263, D264, D271, D273, D274)
 
 **Status:** built off by default in `src/e1.rs` and `src/bin/e1.rs`, with exact `D103`
 200-seed numeric bars pinned below (`D13`, `D212`, `D260`, `D261`, `D263`, `D273`) and
@@ -13,12 +13,14 @@ Fresh 200-seed judging block **`7101–7300` is SPENT once** (`D264`, `D271`, ju
 `52914962302` on closed draft PR `#164`): **historical `D271` reading `missed` stands
 permanently unrecast (`D13`)** (`M1`, `M2`, `M3`, `M5` all `met` with
 `M1a`/`M2a = +0.998 [+0.996, +1.000]` and `197/200` seeds at `1.000`, while `D261`'s
-`M4` scored `199/200 -> missed` on seed `7170` only). Post-`D271` **`D151` fix-forward
-(`D273`)**: `M4.2` in `src/e1.rs` decouples the extra per-seed `>= 0.80` floor to
-direct `f64::to_bits` non-lesioned weight + action + accuracy sparing (matching `#1738`
-`src/e3.rs`), `src/bin/e1.rs` locks `7101..=7300` in `SPENT_BLOCKS` against live reruns
-with active `BLOCKS = &[]` until Nano allocates a fresh block (`7501+`, `D14`, `D189`),
-and the fix-forward is verified on spent `101–110` below (`D273`).
+`M4` scored `199/200 -> missed` on seed `7170` only). Post-`D271` **`D151` fix-forward (`D273`, `D274`)**: `M4.2` in `src/e1.rs` decouples
+the extra per-seed `>= 0.80` floor to direct `f64::to_bits` non-lesioned weight +
+action + accuracy sparing (matching `#1738` `src/e3.rs`), `src/bin/e1.rs` locks
+`7101..=7300` in `SPENT_BLOCKS` against live reruns, and fresh 200-seed re-judge
+block **`7501–7700` is allocated** to `e1::Life::PINNED` (`BLOCKS = &[(7501..=7700,
+Life::PINNED)]`, **NOT yet spent** — spent once and only when its single 8-shard
+GitHub judge run starts; `.github/judge/{run,report}.sh` remain parked fail-closed
+on `main` per `D203`, `D243`; next unallocated fresh block `7701+`, `D14`, `D274`).
 
 ## Why
 
@@ -290,11 +292,12 @@ Implementing Nano's direct fix-forward order (`2026-12-31`, `D151`, `D273`):
    probe-action identity with `silent` (`lesion_balanced_acc <= 0.65`), and
    `relabel_run` `sleeps`/`meals` identity. `e1::Life::PINNED` (`orient_gain = 1.0`)
    and `M1`, `M2`, `M3`, `M5` are unchanged.
-2. **Fail-closed spent-block guard in `src/bin/e1.rs`:** `7101..=7300` moves into
-   `SPENT_BLOCKS` so live `--seed` or `--from`/`--seeds` simulation touching
-   `7101..=7300` fails closed (`D14`, `D225`), while active `BLOCKS = &[]` prints
-   `reading: none` until Nano allocates a fresh 200-seed block (`7501+`, `D14`,
-   `D189`).
+2. **Fail-closed spent-block guard & allocated re-judge block `7501–7700` in
+   `src/bin/e1.rs` (`D273`, `D274`):** `7101..=7300` is locked in `SPENT_BLOCKS` so
+   live `--seed` or `--from`/`--seeds` simulation touching `7101..=7300` fails closed
+   (`D14`, `D225`), while fresh 200-seed block **`7501–7700`** is allocated and locked
+   in `BLOCKS = &[(7501..=7700, Life::PINNED)]` (**NOT yet spent**; next unallocated
+   fresh high-water mark is `7701+`, `D14`, `D189`, `D274`).
 3. **Verification on spent seeds `101–110` (`Life::PINNED`, `orient_gain = 1.0`,
    spent seeds, no card verdict):** `M1a = +1.000 [+1.000, +1.000]`,
    `M1b = +0.613 [+0.524, +0.701]`, `M2a = +1.000 [+1.000, +1.000]`,
