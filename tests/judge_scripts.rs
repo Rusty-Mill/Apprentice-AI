@@ -12,7 +12,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const ALL_SCRIPTS: [&str; 18] = [
+const ALL_SCRIPTS: [&str; 20] = [
     "run.sh",
     "report.sh",
     "prior-run.sh",
@@ -31,6 +31,8 @@ const ALL_SCRIPTS: [&str; 18] = [
     "gaze-report.sh",
     "e1-run.sh",
     "e1-report.sh",
+    "e3-run.sh",
+    "e3-report.sh",
 ];
 
 /// A directory this call alone creates (`create_dir` fails if the name is
@@ -137,7 +139,8 @@ fn active_scripts_fail_closed_when_parked_and_reach_build_when_wired() {
             assert!(calls.is_empty(), "{script} called cargo: {calls}");
         } else {
             assert!(
-                calls.starts_with("build --release --bin "),
+                calls.starts_with("build --release --bin ")
+                    || calls.starts_with("build --release --locked --bin "),
                 "{script} wired on a judge PR did not reach cargo build: {calls}"
             );
         }
@@ -193,6 +196,13 @@ fn held_walls_traced_and_concepts_scripts_reach_their_binaries_once_a_block_is_s
         let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "7101")]);
         assert!(
             calls.starts_with("build --release --locked --bin e1"),
+            "{script}: {calls}"
+        );
+    }
+    for script in ["e3-run.sh", "e3-report.sh"] {
+        let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "7301")]);
+        assert!(
+            calls.starts_with("build --release --locked --bin e3"),
             "{script}: {calls}"
         );
     }
