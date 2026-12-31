@@ -318,6 +318,9 @@ pub struct Apprentice<M = PredictiveCoding> {
     /// Transient 1-step directional word pull (docs/e1, D260, D261); `None`
     /// by default, consumed on the next `choose` with zero arithmetic when `None`.
     dir_bonus: Option<[f64; 4]>,
+    /// Transient 1-step per-square map utility bonus (docs/e3, D262, D265); `None`
+    /// by default, consumed after `plan` in `choose` with zero arithmetic when `None`.
+    map_bonus: Option<HashMap<Pos, f64>>,
 }
 
 /// Meaning of a word on its first check, before what was seen is learned.
@@ -355,6 +358,7 @@ impl<M: WorldModel> Apprentice<M> {
             hippo: None,
             heat: None,
             dir_bonus: None,
+            map_bonus: None,
         }
     }
 
@@ -379,6 +383,7 @@ impl<M: WorldModel> Apprentice<M> {
         self.pending = None;
         self.goal = None;
         self.dir_bonus = None;
+        self.map_bonus = None;
         self.surprise = 0.0;
         self.told.clear();
         self.lexicon.clear();
@@ -427,6 +432,12 @@ impl<M: WorldModel> Apprentice<M> {
     /// next action choice only (docs/e1, D260, D261); cleared when `choose` runs.
     pub fn set_dir_bonus(&mut self, bonus: [f64; 4]) {
         self.dir_bonus = Some(bonus);
+    }
+
+    /// Sets a transient 1-step map-square utility bonus for the next `plan`
+    /// call only (docs/e3, D262, D265); cleared immediately after `plan` runs.
+    pub fn set_map_bonus(&mut self, bonuses: HashMap<Pos, f64>) {
+        self.map_bonus = Some(bonuses);
     }
 
     /// The same apprentice, its regions waking by `stages` (docs/staging,
@@ -670,7 +681,15 @@ impl<M: WorldModel> Apprentice<M> {
         if let Some(meaning) = told.filter(|_| self.carries(Route::Meaning)) {
             food += self.food(&meaning);
         }
-        hunger * food / self.drives.scale + self.drives.curiosity * self.novelty(at, hunger)
+        let base =
+            hunger * food / self.drives.scale + self.drives.curiosity * self.novelty(at, hunger);
+        match &self.map_bonus {
+            Some(bonuses) => match bonuses.get(&at) {
+                Some(&u) => base + u,
+                None => base,
+            },
+            None => base,
+        }
     }
 
     /// Best discounted utility reachable through each first step, and the
@@ -766,6 +785,7 @@ impl<M: WorldModel> Apprentice<M> {
         } else {
             [None; 4]
         };
+        self.map_bonus = None;
         let worth = |v: f64| if valued { v } else { 0.0 };
         let warm = |f: fn(&Heat, Pos) -> f64, at: Pos| {
             self.heat

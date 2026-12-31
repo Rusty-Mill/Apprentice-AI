@@ -848,6 +848,29 @@ impl Memory {
         map.knows(at).then(|| map.predict(at))
     }
 
+    /// Active known wake-relative squares (`explain(pos)` has `source != Source::Unknown`),
+    /// sorted deterministically by `(pos.y, pos.x)` and deduplicated so floating-point
+    /// reductions never depend on `HashMap` `RandomState` (D30, D262, D265).
+    pub fn known_beliefs(&self) -> Vec<(Pos, Belief)> {
+        let ctx = &self.contexts[self.active];
+        let mut positions: Vec<Pos> = ctx
+            .map
+            .known()
+            .chain(self.fast.keys().copied())
+            .chain(self.working.iter().map(|(p, _)| *p))
+            .chain(ctx.seen.keys().copied())
+            .collect();
+        positions.sort_by_key(|p| (p.y, p.x));
+        positions.dedup();
+        positions
+            .into_iter()
+            .filter_map(|p| {
+                let (b, src) = self.explain(p);
+                (src != Source::Unknown).then_some((p, b))
+            })
+            .collect()
+    }
+
     /// Each map's running error on what is sensed now; `None` while it rests
     /// on too few sightings to count.
     pub fn fits(&self) -> Vec<Option<f64>> {
