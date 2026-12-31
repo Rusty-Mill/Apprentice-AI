@@ -34,7 +34,7 @@ FROM..FROM+N-1, optionally writing DIR/e1.csv. Merge mode (--merge DIR) reads
 DIR/shard-*/e1.csv and fails closed on missing or duplicate seeds. A card
 reading is printed only on an active allocated 200-seed judging block
 (7101-7300 is SPENT under D271 and locked fail-closed against live reruns;
-BLOCKS is empty until Nano allocates a fresh block 7501+, D14, D273).";
+7501-7700 is allocated to Life::PINNED under D273/D274, unspent).";
 
 /// M1a: honest E1 balanced 2-choice step accuracy, 90% CI bottom >= 0.80 (D145, D261).
 const ACC_BAR: f64 = 0.80;
@@ -53,9 +53,9 @@ const SLEEP_DIFF_BAR: f64 = 0.50;
 const SPENT_BLOCKS: &[(RangeInclusive<u64>, &str)] =
     &[(7101..=7300, "D264, D271, run 52914962302")];
 
-/// Active allocated 200-seed judging blocks, each locked to its candidate life (D261, D273).
-/// Empty until Nano allocates a fresh 200-seed block (`7501+`, D14, D189).
-const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[];
+/// Active allocated 200-seed judging blocks, each locked to its candidate life (D261, D273, D274).
+/// 7501-7700 is allocated to `Life::PINNED` under `D273` (`D274`, unspent until its single judge run starts).
+const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[(7501..=7700, Life::PINNED)];
 
 const CSV_HEADER: &str = "\
 seed,orient_gain,concepts,heard_words,acc_honest,acc_food,acc_empty,acc_random,\
@@ -696,15 +696,16 @@ mod tests {
         assert!(parse(&s(&["--merge", "runs", "--from", "7101", "--seeds", "200"])).is_ok());
         assert!(!is_judged_block(BLOCKS, &(7101..=7300).collect::<Vec<_>>()));
 
-        // Active block lock logic remains enforced once a new fresh block is allocated.
-        let locked = [(7501..=7700, Life::PINNED)];
+        // Active allocated block 7501-7700 (D274) refuses non-pinned overrides and mixed spans.
         let custom = Life {
             e1: Settings { orient_gain: 9.0 },
             ..Life::PINNED
         };
-        assert!(check_blocks_in(&locked, &[7501], &custom).is_err());
-        assert!(check_blocks_in(&locked, &[7500, 7501], &custom).is_err());
-        assert!(check_blocks_in(&locked, &[7501], &Life::PINNED).is_ok());
-        assert!(is_judged_block(&locked, &(7501..=7700).collect::<Vec<_>>()));
+        assert!(check_blocks_in(BLOCKS, &[7501], &custom).is_err());
+        assert!(check_blocks_in(BLOCKS, &[7500, 7501], &custom).is_err());
+        assert!(check_blocks_in(BLOCKS, &[7501], &Life::PINNED).is_ok());
+        assert!(parse(&s(&["--from", "7501", "--seeds", "2", "--gain", "2.0"])).is_err());
+        assert!(parse(&s(&["--from", "7501", "--seeds", "200"])).is_ok());
+        assert!(is_judged_block(BLOCKS, &(7501..=7700).collect::<Vec<_>>()));
     }
 }
