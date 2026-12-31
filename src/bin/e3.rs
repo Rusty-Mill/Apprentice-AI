@@ -37,7 +37,8 @@ Multi-seed mode (--from / --seeds, default 101 and 2 smoke; tune on --from 101
 --seeds 10): evaluates the D103 marks (D265) in parallel across FROM..FROM+N-1,
 optionally writing DIR/e3.csv. Merge mode (--merge DIR) reads DIR/shard-*/e3.csv
 and fails closed on missing or duplicate seeds. A card reading is printed only
-on an allocated 200-seed judging block (none allocated yet; D14, D189, D265).";
+on an allocated 200-seed judging block
+(7301-7500 allocated to Life::PINNED, unspent; D266).";
 
 /// M1: canonical D12 paired geometric change `steps_random -> steps_honest`, upper 90% <= -0.30.
 const STEP_CHANGE_BAR: f64 = -0.30;
@@ -48,9 +49,9 @@ const FROZEN_CHANGE_BAR: f64 = -0.15;
 /// M5a: paired raw upbringing sleep difference `sleeps_e3 - sleeps_plain`, upper 90% <= +0.50.
 const SLEEP_DIFF_BAR: f64 = 0.50;
 
-/// Allocated 200-seed judging blocks, each locked to its candidate life (`D265`).
-/// Empty until Nano allocates a fresh judging block (`7301+`, `D14`, `D189`, `D264`).
-const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[];
+/// Allocated 200-seed judging blocks, each locked to its candidate life (`D265`, `D266`).
+/// `7301-7500` is allocated to `Life::PINNED` (unspent until its single judge run starts, `D266`).
+const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[(7301..=7500, Life::PINNED)];
 
 const CSV_HEADER: &str = "\
 seed,map_gain,word_decay,concepts,heard_words,eligible_snapshots,probe_count,\
@@ -733,16 +734,30 @@ mod tests {
 
     #[test]
     fn block_lock_rejects_wrong_life_or_mixed_range() {
-        let fake_blocks = [(7301..=7500, Life::PINNED)];
         let mut altered = Life::PINNED;
         altered.e3.map_gain = 4.0;
-        assert!(check_blocks_in(&fake_blocks, &[7301], &Life::PINNED).is_ok());
-        assert!(check_blocks_in(&fake_blocks, &[7301], &altered).is_err());
+        assert!(check_blocks_in(BLOCKS, &[7301], &Life::PINNED).is_ok());
+        assert!(check_blocks_in(BLOCKS, &[7301], &altered).is_err());
         let mixed: Vec<u64> = (7290..=7310).collect();
-        assert!(check_blocks_in(&fake_blocks, &mixed, &altered).is_err());
+        assert!(check_blocks_in(BLOCKS, &mixed, &altered).is_err());
         let full: Vec<u64> = (7301..=7500).collect();
-        assert!(is_judged_block(&fake_blocks, &full));
-        assert!(!is_judged_block(&fake_blocks, &mixed));
+        assert!(is_judged_block(BLOCKS, &full));
+        assert!(!is_judged_block(BLOCKS, &mixed));
+
+        assert!(parse(&s(&["--seed", "7301"])).is_ok());
+        assert!(parse(&s(&["--seed", "7301", "--map-gain", "4.0"])).is_err());
+        assert!(
+            parse(&s(&[
+                "--from",
+                "7295",
+                "--seeds",
+                "10",
+                "--word-decay",
+                "0.95"
+            ]))
+            .is_err()
+        );
+        assert!(parse(&s(&["--from", "7301", "--seeds", "200"])).is_ok());
     }
 
     #[test]

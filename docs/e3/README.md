@@ -1,4 +1,4 @@
-# E3 out-of-view remembered-food map navigation & LLM-swap mark (card #1738, D145, D147, D239, D240, D262, D265, Q92)
+# E3 out-of-view remembered-food map navigation & LLM-swap mark (card #1738, D145, D147, D239, D240, D262, D265, D266, Q92)
 
 **Status:** built off by default in `src/e3.rs` and `src/bin/e3.rs`, with exact `D103`
 200-seed numeric bars, `D12` paired estimator, and the `101–110` `(map_gain,
@@ -9,9 +9,13 @@ narrowly for `#1735`, `#1736`, and `#1738`). **Off by default** (`D1`, `D30`):
 `src/mentor.rs`, `src/plug.rs` (`D56`), `tests/golden.rs`, and `tests/routing.rs`
 remain untouched and byte-identical.
 
-No fresh 200-seed judging block is allocated or spent yet (`BLOCKS = &[]`,
-`.github/judge/{run,report}.sh` remain parked fail-closed per `D243`; fresh block
-`7301+` requires Nano's separate direct OK, `D14`, `D189`, `D264`).
+Fresh 200-seed judging block **`7301–7500`** is allocated to `e3::Life::PINNED`
+(`map_gain = 2.0, word_decay = 0.90`, `D266`) and **NOT yet spent** (`BLOCKS` locks
+`(7301..=7500, Life::PINNED)` in `src/bin/e3.rs`, held scripts
+`.github/judge/e3-{run,report}.sh` fail closed without `BLOCK`, and
+`.github/judge/{run,report}.sh` remain parked fail-closed on `main` per `D203`,
+`D243`; spent once and only when its single 8-shard GitHub judge run starts; next
+unallocated fresh block is `7501+`, `D14`, `D189`, `D266`).
 
 ## Why
 
@@ -213,8 +217,11 @@ cargo run --release --bin e3 -- --merge DIR --from F --seeds 200   # fail-closed
 | `(4.0, 0.90)` | `7.86` | `15.34` | `15.78` | `20.85` | `-46.7% [-54.1%, -38.1%]` (`-7.483`) | `-46.7% [-54.1%, -38.1%]` | `-40.8% [-50.7%, -29.0%]` | `40.8%` |
 | `(4.0, 0.95)` | `7.86` | `15.18` | `15.78` | `20.21` | `-46.4% [-53.0%, -38.8%]` (`-7.325`) | `-46.4% [-53.0%, -38.8%]` | `-40.1% [-49.9%, -28.4%]` | `40.1%` |
 
-- **Frozen candidate (`D265`):** `e3::Settings::PINNED = Settings { map_gain: 2.0, word_decay: 0.90 }`
+- **Frozen candidate & allocated judging block (`D265`, `D266`):**
+  `e3::Settings::PINNED = Settings { map_gain: 2.0, word_decay: 0.90 }`
   (`e3::Life::PINNED`) maximizes `min(-change_m1.mid, -change_m2a.mid, -change_m3.mid) = 41.8%`
   while satisfying `M2b = 10/10`, `M4 = 10/10`, `M5b = 10/10`, and
-  `mean(sleep_diff) = +0.000 <= 0.50`. `BLOCKS = &[]`; fresh 200-seed judging block
-  (`7301+`) awaits Nano's separate direct OK (`D14`, `D189`, `D264`).
+  `mean(sleep_diff) = +0.000 <= 0.50`. Fresh 200-seed block **`7301–7500`** is
+  allocated to `Life::PINNED` (`BLOCKS = &[(7301..=7500, Life::PINNED)]`,
+  `.github/judge/e3-{run,report}.sh`, **unspent** until its single judge run starts,
+  `D266`); next unallocated fresh block is `7501+` (`D14`, `D189`).
