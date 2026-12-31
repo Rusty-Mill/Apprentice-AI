@@ -96,28 +96,32 @@ off, so this audit flips nothing. Cards #1189
 and #1165 are done; their "default change needs Nano's OK" and "fresh
 block" wording is superseded by D151/#1722 (measurement, not permission).
 
-## Refresh (2026-12-31, main 4e8a19c, Milestone `MC` & `#1983` audit, D267–D273)
-Audit after the six 200-seed judge runs (`D267`–`D272`, PR #167) and `#1736`'s
-`M4.2` lesion-sparing fix-forward (`D273`). Flips nothing (`D1`).
+## Refresh (2026-12-31, main dc64400, Milestone `MC` & `#1983` audit, D267–D277)
+Audit after the six 200-seed judge runs (`D267`–`D272`, PR #167), `#1736`'s
+`M4.2` fix-forward (`D273`) and `7501–7700` re-judge (`D277`), `TalkSession`
+`E3Mind` integration (PR #170, `D275`), off-by-default grounded routing
+plumbing (PR #171, `D276`), and the spent `1–200` `D15`/`D151` break-nothing
+check (`D277`). Flips nothing in this reporting PR (`D1`).
 
 | Piece | Default now | Judged status & `D151` flip gate |
 |---|---|---|
 | `#1187` Concept layer (`src/concepts.rs`, `cap = 80`) | Off (read-only watcher) | **Judged `met` on `6501–6700`** (run `52914931487`, `D268`: `M1a +0.231`, `M1b 177/200 +0.885`, `M2 +0.978`, `M3 200/200`). Second half of `Q88` (clone-belief/map input) open, non-blocking. |
 | `#1191` Word layer (`src/words.rs`, `contrast = 1.0`) | Off (read-only links) | **Judged `met` on `6701–6900`** (run `52914941664`, `D269`: `M1`–`M5` all `met`, `4/4` `D147` grounding `200/200`). |
 | `#1193` Shared-attention gaze (`src/gaze.rs`) | Off | **Judged `met` on `6901–7100`** (run `52914952804`, `D270`: `M1a`/`M2a +1.000`, misaligned-gaze lifts `+0.458` / `+0.771`, `5/5` `D147 + S_4` `200/200`). |
-| `#1735` `Person` + stateless frozen-LLM `talk` (`src/talk.rs`) | Off (`bin talk` harness) | Plumbing + `T1`–`T5` deterministic verification gates passed (`D258`, `D259`; spends 0 fresh seeds). |
-| `#1736` E1 behavioural comprehension (`src/e1.rs`, `orient_gain = 1.0`) | Off (`CompanionMind`) | **Judged `missed` on `7101–7300`** (run `52914962302`, `D271`: `M1a`/`M2a +0.998`, `M1b +0.525`, `M2b 200/200`, `M3 +0.538`, `M5a +0.000`, `M5b 200/200` all `met`; `M4` `199/200` on seed `7170`'s coupled `>= 0.80` floor). **`M4.2` fixed forward in `D273`** (`10/10` on spent `101–110`). Optional pre-flip re-judge on `7501–7700` or post-flip measurement (`D151`). |
+| `#1735` `Person` + stateless frozen-LLM `talk` (`src/talk.rs`) | Off (`bin talk` harness, wired to live `E3Mind` in PR #170, `D275`) | Plumbing + `T1`–`T6` deterministic verification gates passed (`D258`, `D259`, `D275`; spends 0 fresh seeds). |
+| `#1736` E1 behavioural comprehension (`src/e1.rs`, `orient_gain = 1.0`) | Off (`CompanionMind` & `Table::grounded()`, `D276`) | **Re-judged `met` on `7501–7700`** (run `53033039100`, `D277`, under `D273`'s decoupled `M4.2`: `M1a`/`M2a +0.998 [+0.997, +1.000]`, `196/200` at `1.000`, min `0.900`; `M1b +0.508`, `M2b 200/200`, `M3 +0.514`, `M4 200/200`, `M5a +0.000`, `M5b 200/200`; historical `D271` `7101–7300` `missed` receipt untouched per `D13`). |
 | `#1738` E3 remembered-food map navigation (`src/e3.rs`, `map_gain = 2.0, word_decay = 0.90`) | Off (`E3Mind`, wraps full `#1187`–`#1736` stack) | **Judged `met` on `7301–7500`** (run `52914974480`, `D272`: `M1 -42.0%`, `M2a -42.0%`, `M2b 200/200`, `M3 -42.3%`, `M4 200/200`, `M5a +0.000`, `M5b 200/200`). |
 | `#1983` Clone eligibility trace (`Clones::with_trace`) | Off (`None`; outside `MC`, `M1` walls) | **Judged `unclear` on `5701–5900`** (run `52914987443`, `D267`: Mark 1 `200/200` `met`, Mark 2 `192/200` `+0.960 [+0.930, +0.977]` `unclear` at `bottom >= 0.95`, Mark 3 `+0.000` `held`, Mark 4 `+0.007` `held`). Not in `Hippo`; stays off. |
 | `#1737` E2 `Action::Say`, `#1739` E4 tasks, `#1740` M5 transfer | Parked (`D4`, `D240`) | Held in `M6` (`D240` lifted `D4` narrowly for `#1735`, `#1736`, `#1738` only; `src/caregiver.rs` remains needs-only per `D44`). |
 
 ### Milestone `MC` integration & default-flip checklist (`D1`, `D15`, `D74`, `D151`, `D239`, `D240`)
 
-1. **Target A — `bin talk` interactive companion integration (`src/talk.rs`, `#1735` + `#1736` + `#1738`):**
-   - `TalkSession` currently runs plain `Learner` alongside a passive `(Net, Concepts, Words)` watcher (`orient_gain = 0, map_gain = 0`).
-   - Wiring `E3Mind` (`e1::companion_table()`, `orient_gain = 1.0`, `map_gain = 2.0, word_decay = 0.90`, with `#[serde(default)]` transcript header fields so v1 logs replay bit-for-bit) into `TalkSession` makes live `:here <word>` queries drive E1 sight comprehension and E3 remembered-food navigation (`D239`) **without** touching default `Apprentice`, `Setting::default().mind(seed)`, `Table::today()`, `tests/golden.rs`, or `tests/routing.rs` (own PR with Nano's OK, `D1`).
-2. **Target B — Core `Apprentice` / `Setting::default().mind(seed)` / `Table::today()` default flip:**
-   - **Routing & legacy mentor routes `6..=9` (`D74`–`D76`, `D83`, `D147`, `D260`):** `Table::today()` carries legacy 4-`Cell`-kind mentor routes (`ViewToWords`, `Word`, `WordToModel`, `Meaning`), which `CompanionMind`/`E3Mind` cut (`D260`) so kind-keyed `told`/`lexicon` cannot leak around `Words::zero_all()` (`D147`). Folding grounded `(Net, foveal Concepts, Words, gaze, E1/E3)` into `Apprentice` requires an off-by-default routing plumbing PR first (`D75` pattern) and Nano's `D1` call on replacing legacy routes `6..=9` in `Table::today()` while keeping `tests/routing.rs` mark 3 (`Table::today()` == unrouted `Apprentice`) and isolating `bin/mentor` on an explicit legacy `Table`.
-   - **RNG isolation, silent-life `D30` identity & `carry::wipe` (`D30`, `D51`, `D244`, `D245`):** keep `concepts::net` on its own salted `Rng` so `Sim`/`Apprentice`/`Dream`/`Hippo` streams never shift; keep `dir_bonus = None` and `map_bonus = None` on silent steps (zero float arithmetic in `choose`/`utility`); measure per-step `42-32-37` `Net` + `80`-concept compute across long-life bins; and reset `(Net, Concepts, Words)` in `carry::wipe` `Arm::Full` (`D245`).
-   - **`D151` / `D15` "breaks nothing" check on spent `1–200` (`D196` precedent):** verify `D15` home-test `wrong@100` upper 90% CI `<= +0.25` and baseline bush/barren `sleeps` and `meals` non-regression on spent `1–200` (re-pinning `tests/golden.rs` on spent `SEED = 101` only if `experiment_episodes`'s mentor episode changes).
-   - **`D1` standalone PR & Nano's explicit OK:** every default flip (and any `#1736` pre-flip re-judge on `7501–7700`, `D14`) lands in its own PR with Nano's OK.
+1. **Target A — `bin talk` interactive companion integration (`src/talk.rs`, `#1735` + `#1736` + `#1738`) — Done (PR #170, `D275`):**
+   - `TalkSession` now runs `E3Mind` behind `e1::companion_table()` (`orient_gain = 1.0`, `map_gain = 2.0, word_decay = 0.90`) with backwards-compatible JSONL `Header` + `Heard.target` replay (`T1`–`T6`).
+2. **Target B — Core `Apprentice` / `Setting::default().mind(seed)` / `Table::today()` default flip prerequisites — Verified (`D276`, `D277`):**
+   - **Off-by-default routing plumbing — Done (PR #171, `D276`):** routes `25..=29` (`ViewToConcepts`, `WordToConcepts`, `ConceptToOrient`, `MapToConcepts`, `ConceptToPlan`), `Table::grounded()`, salted `seed ^ GROUNDED_NET_SALT` `Net` init (`D51`), and `forget_grounded` in `carry::wipe` / `bin/decline` `Arm::Full` (`D245`) are on `main`.
+   - **Spent `1–200` `D15` / `D151` "breaks nothing" & runtime check — Passed (`D277`, `docs/routing/README.md`):**
+     - `G_silent` (`Table::grounded()`, silent life): **`200/200` bit-for-bit identical** to `Setting::default()` (`home_wrong@100 = 0.320`, diff `+0.000 [+0.000, +0.000] <= +0.250`; `+0.00%` on `bush_sleeps`, `barren_sleeps`, `raised_sleeps`, `bush_meals`, `barren_meals`, `barren_hopes`, `bush_taught`; **`1.05x` / `+5.4%` CPU**).
+     - `G_taught` (`ScriptedPerson` shared-attention `Target::Gaze` speech throughout life): **`200/200` bit-for-bit identical** on all non-language measures (**`1.06x` / `+5.8%` CPU**).
+     - `G_queried` (`Target::Gaze` teaching + `:here Food` every 50 steps in bush, barren, and home trials): `D15` `home_wrong@100` `0.320 -> 0.305` (`-0.015 [-0.073, +0.043] <= +0.250`), `bush_sleeps` `+5.48% [+1.39%, +9.73%] <= +10%`, `barren_sleeps` `+2.71% [-2.62%, +8.33%] <= +10%` (**`1.10x` / `+10.2%` CPU**).
+   - **Standalone `D1` flip PR:** lands in its own PR off `main` with Nano's OK, keeping legacy `Mentor` on an explicit legacy `Table`.

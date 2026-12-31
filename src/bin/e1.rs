@@ -33,8 +33,8 @@ Multi-seed mode (--from / --seeds, default 101 and 2 smoke; tune on --from 101
 FROM..FROM+N-1, optionally writing DIR/e1.csv. Merge mode (--merge DIR) reads
 DIR/shard-*/e1.csv and fails closed on missing or duplicate seeds. A card
 reading is printed only on an active allocated 200-seed judging block
-(7101-7300 is SPENT under D271 and locked fail-closed against live reruns;
-7501-7700 is allocated to Life::PINNED under D273/D274, unspent).";
+(7101-7300 is SPENT under D271 and 7501-7700 is SPENT under D277; both are
+locked fail-closed against live reruns while BLOCKS is empty).";
 
 /// M1a: honest E1 balanced 2-choice step accuracy, 90% CI bottom >= 0.80 (D145, D261).
 const ACC_BAR: f64 = 0.80;
@@ -50,12 +50,14 @@ const SLEEP_DIFF_BAR: f64 = 0.50;
 /// Historical judging blocks already SPENT once: live simulation touching any
 /// seed in these ranges fails closed so a post-verdict fix-forward cannot
 /// re-simulate a spent block (D13, D14, D225, D271, D273).
-const SPENT_BLOCKS: &[(RangeInclusive<u64>, &str)] =
-    &[(7101..=7300, "D264, D271, run 52914962302")];
+const SPENT_BLOCKS: &[(RangeInclusive<u64>, &str)] = &[
+    (7101..=7300, "D264, D271, run 52914962302"),
+    (7501..=7700, "D274, D277, run 53033039100"),
+];
 
-/// Active allocated 200-seed judging blocks, each locked to its candidate life (D261, D273, D274).
-/// 7501-7700 is allocated to `Life::PINNED` under `D273` (`D274`, unspent until its single judge run starts).
-const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[(7501..=7700, Life::PINNED)];
+/// Active allocated 200-seed judging blocks, each locked to its candidate life (D261, D273, D277).
+/// Empty now that 7501-7700 is spent (`D277`, `met`).
+const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[];
 
 const CSV_HEADER: &str = "\
 seed,orient_gain,concepts,heard_words,acc_honest,acc_food,acc_empty,acc_random,\
@@ -696,16 +698,26 @@ mod tests {
         assert!(parse(&s(&["--merge", "runs", "--from", "7101", "--seeds", "200"])).is_ok());
         assert!(!is_judged_block(BLOCKS, &(7101..=7300).collect::<Vec<_>>()));
 
-        // Active allocated block 7501-7700 (D274) refuses non-pinned overrides and mixed spans.
+        // 7501-7700 is also SPENT once under D277 and must refuse live simulation while allowing --merge.
+        assert!(check_spent_blocks_in(SPENT_BLOCKS, &[7501]).is_err());
+        assert!(check_spent_blocks_in(SPENT_BLOCKS, &[7500, 7501]).is_err());
+        assert!(parse(&s(&["--seed", "7501"])).is_err());
+        assert!(parse(&s(&["--from", "7501", "--seeds", "200"])).is_err());
+        assert!(parse(&s(&["--merge", "runs", "--from", "7501", "--seeds", "200"])).is_ok());
+        assert!(!is_judged_block(BLOCKS, &(7501..=7700).collect::<Vec<_>>()));
+
+        // Active-block guard helper continues to lock any allocated range against overrides and mixed spans.
+        let sample_blocks = &[(9001..=9200, Life::PINNED)];
         let custom = Life {
             e1: Settings { orient_gain: 9.0 },
             ..Life::PINNED
         };
-        assert!(check_blocks_in(BLOCKS, &[7501], &custom).is_err());
-        assert!(check_blocks_in(BLOCKS, &[7500, 7501], &custom).is_err());
-        assert!(check_blocks_in(BLOCKS, &[7501], &Life::PINNED).is_ok());
-        assert!(parse(&s(&["--from", "7501", "--seeds", "2", "--gain", "2.0"])).is_err());
-        assert!(parse(&s(&["--from", "7501", "--seeds", "200"])).is_ok());
-        assert!(is_judged_block(BLOCKS, &(7501..=7700).collect::<Vec<_>>()));
+        assert!(check_blocks_in(sample_blocks, &[9001], &custom).is_err());
+        assert!(check_blocks_in(sample_blocks, &[9000, 9001], &custom).is_err());
+        assert!(check_blocks_in(sample_blocks, &[9001], &Life::PINNED).is_ok());
+        assert!(is_judged_block(
+            sample_blocks,
+            &(9001..=9200).collect::<Vec<_>>()
+        ));
     }
 }
