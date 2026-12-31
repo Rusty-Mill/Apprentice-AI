@@ -1,4 +1,4 @@
-# E1 behavioural directional comprehension & LLM-swap mark (card #1736, D145, D147, D239, D240, D260, D261, D263, D264)
+# E1 behavioural directional comprehension & LLM-swap mark (card #1736, D145, D147, D239, D240, D260, D261, D263, D264, D271)
 
 **Status:** built off by default in `src/e1.rs` and `src/bin/e1.rs`, with exact `D103`
 200-seed numeric bars pinned below (`D13`, `D212`, `D260`, `D261`, `D263`) and
@@ -9,11 +9,13 @@ built). **Off by default** (`D1`, `D30`): `Apprentice` defaults, `Table::today()
 `src/caregiver.rs` (`D44`), `src/mentor.rs`, `src/plug.rs` (`D56`),
 `tests/golden.rs`, and `tests/routing.rs` remain untouched and byte-identical.
 
-Fresh 200-seed judging block **`7101–7300` is allocated** to `e1::Life::PINNED`
-(`D264`, **NOT yet spent** — spent once and only when its single 8-shard GitHub
-judge run starts; locked in `src/bin/e1.rs` `BLOCKS`, held scripts
-`.github/judge/e1-{run,report}.sh`, while `.github/judge/{run,report}.sh` remain
-parked fail-closed on `main` per `D243`; next fresh `7301+`, `D14`, `D189`).
+Fresh 200-seed judging block **`7101–7300` is SPENT once** (`D264`, `D271`, judge run
+`52914962302` on draft PR `#164`, left unmerged so `.github/judge/{run,report}.sh`
+remain parked fail-closed on `main` per `D203`, `D243`): **pinned reading `missed`**
+(`M1`, `M2`, `M3`, `M5` all `met` with `M1a`/`M2a = +0.998 [+0.996, +1.000]` and
+`197/200` seeds at `1.000`, while deterministic `M4` scored `199/200 -> missed` on
+seed `7170` only; marks unrecast `D13`, fix-forward under `D151`, next unallocated
+fresh block `7501+`, `D14`).
 
 ## Why
 
@@ -204,6 +206,67 @@ seeds, `D263` replaced the `0.35 <=` floor with `acc <= 0.65` + exact `40/40`
 | `4.0` | `1.000 [1.000, 1.000]` | `+0.575 [+0.464, +0.686]` | `1.000 [1.000, 1.000]` | `10/10` (`mean 0.458`) | `+0.478 [+0.444, +0.511]` | `10/10` | `+0.000 [+0.000, +0.000]` | `10/10` | `+0.478` |
 | `8.0` | `1.000 [1.000, 1.000]` | `+0.610 [+0.502, +0.718]` | `1.000 [1.000, 1.000]` | `10/10` (`mean 0.458`) | `+0.522 [+0.498, +0.547]` | `10/10` | `+0.000 [+0.000, +0.000]` | `10/10` | `+0.500` (tie → `1.0` smaller gain) |
 
-`e1::Settings::PINNED` is frozen at `Settings { orient_gain: 1.0 }` (`e1::Life::PINNED`).
-Fresh 200-seed judging block `7101–7300` is allocated and locked to `Life::PINNED` in
-`src/bin/e1.rs` `BLOCKS` (`D264`, **NOT yet spent**; next fresh `7301+`, `D14`, `D189`).
+`e1::Settings::PINNED` is frozen at `Settings { orient_gain: 1.0 }` (`e1::Life::PINNED`),
+locked to `(7101..=7300, Life::PINNED)` in `src/bin/e1.rs` `BLOCKS` (`D264`).
+
+## Judged result on 7101–7300 (`Life::PINNED` `orient_gain = 1.0`, D264, D271)
+
+Judge run **`52914962302`** (`https://github.com/Rusty-Mill/Apprentice-AI/actions/runs/52914962302`,
+draft run-only PR `#164`, left unmerged per `D203`, `D243`; PR runner head
+`3aadb35d3d2aede0b14a3261b21867fa6bb51bc4`, tested merge candidate
+`715c0f5eac93617e500195aaaa367a9d23edf17b` from `shard-0`), `200/200` seeds merged
+(`7101–7300` **SPENT once**, `D14`), offline cross-OS Windows `--merge` byte-identical
+to Linux `report.txt` (`D30`, `D241`). Candidate: `e1::Life::PINNED`
+(`orient_gain = 1.0`, marks unrecast `D13`):
+
+```text
+marks (200 seeds):
+  M1a honest 2-choice step accuracy (>= 0.80): +0.998 [+0.996, +1.000] -> met  (food 0.998, empty 0.999)
+  M1b lift vs RandomPerson (>= +0.20):          +0.525 [+0.508, +0.542] -> met
+  M1  combined behavioural comprehension:       met
+  M2a D239 swapped Translator A->B (>= 0.80):   +0.998 [+0.996, +1.000] -> met
+  M2b D239 swapped zero_all (<=0.65 & ==silent): 200/200 (mean 0.466) -> met
+  M2  combined D239 swap & leak gate:           met
+  M3  W1->W2 frozen-link step lift (>= +0.15):  +0.538 [+0.518, +0.557] -> met
+  M4  D147 4/4 behavioural grounding checks:    199/200 -> missed
+  M5a sleeps_e1 - sleeps_plain (<= +0.50):      +0.000 [+0.000, +0.000] -> met
+  M5b D30 default-off bit-identity:             200/200 -> met
+  M5  combined non-language & D30 guard:        met
+
+reading: missed — regression: grounding or D30 bit-identity failed (stop)
+```
+
+### Post-verdict report-only attribution on spent seed `7170` (`D152`, `QA.md § Seeds`)
+
+Across `7101–7300`, `197/200` seeds scored `1.000` on `M1a`/`M2a` (`7186` scored
+`0.975`, `7234` scored `0.925`, and `7170` scored `0.775`), and `199/200` passed
+all four `M4` checks. Inspecting already-spent seed `7170` (`e1 --seed 7170`,
+report-only diagnosis per `D152`) shows that **every structural `D147` behavioural
+grounding property actually held `200/200`**:
+
+- `M4.1` *birth relabel*: `relabel_acc = 0.775 == acc_honest` (`f64::to_bits`
+  identical, `40/40` probe actions identical).
+- `M4.2` *single-word lesion sparing & zero-link collapse*: `zero_word(vocab[Empty])`
+  spared `Food`-named probe actions `20/20` bit-for-bit (`lesion_spared_food_acc =
+  0.550 == acc_food`) and `zero_word(vocab[Food])` spared `Empty`-named probe actions
+  `20/20` bit-for-bit (`lesion_spared_empty_acc = 1.000 == acc_empty`), while
+  dropping balanced lesioned accuracy to `0.450 <= 0.65` with `40/40` `silent`-identical
+  actions and identical upbringing (`sleeps = 23/23`, `meals = 251/251`).
+- `M4.3` *unheard word* & `M4.4` *leak controls*: `unheard_acc = 0.450 == silent`,
+  `scripted_leak_acc = 0.450 == silent`, and `swapped_leak_ok = true` (`0.450 ==
+  silent`).
+- *Why `m4_grounding_ok` returned `false` on `7170`*: `src/e1.rs:943` coupled an
+  extra per-seed absolute accuracy floor `after_empty_lesion.acc_food >= 0.80` onto
+  the `200/200` deterministic invariant `M4.2` (in addition to `M1a`'s 90%-interval
+  mean bar `>= 0.80`). On seed `7170` (`5` recruited concepts), unlesioned `acc_food`
+  was `1.000` at World 1 end (`frozen_honest = 1.000`) and drifted to `0.550` at
+  World 2 end (`acc_honest = 0.775`), tripping `0.550 >= 0.80` even though
+  `zero_word(Empty)` left all `20/20` `Food` probe actions untouched (whereas `#1738`
+  `src/e3.rs` checked non-lesioned weight `f64::to_bits` sparing directly and passed
+  `M4` `200/200`).
+
+Per `D13` and `D151`, `D271`'s `missed` reading stands unrecast (`7101–7300` is
+spent and `e1` stays off by default, `D1`); fixing forward (decoupling `M4.2` to
+direct weight + action bit-identity sparing and/or stabilizing World 2 concept
+drift, then re-judging on a new Nano-allocated block `7501+`) needs its own PR and
+Nano's OK (`D14`).
