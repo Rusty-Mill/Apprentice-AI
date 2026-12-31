@@ -11,7 +11,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 use std::thread;
 
 use crate::adaptation::{Change, Setup};
-use crate::apprentice::{Apprentice, Drives};
+use crate::apprentice::{Apprentice, Drives, GroundedSettings};
 use crate::episode::{Port, RunError, Step, Watch, run, run_agent};
 use crate::hippo::Hippo;
 use crate::home::{self, HOME_STEPS, Place, world};
@@ -477,6 +477,9 @@ pub struct Setting {
     /// A mushroom region (docs/mushroom-felt, D88); [`Graft::FELT`] by
     /// default (D94), `None` for none.
     pub mushroom: Option<Graft>,
+    /// Grounded language and map-imagery stack (docs/routing, D276);
+    /// [`GroundedSettings::PINNED`] by default (D278), `None` for none.
+    pub grounded: Option<GroundedSettings>,
 }
 
 impl Setting {
@@ -494,9 +497,13 @@ impl Setting {
             Some(_) => mind.hippocampus(Hippo::new(seed)),
             None => mind,
         };
-        match self.mushroom {
+        let mind = match self.mushroom {
             Some(g) => mind.mushroom(g.wiring(seed)),
             None => mind.without_mushroom(),
+        };
+        match self.grounded {
+            Some(g) => mind.grounded(seed, g),
+            None => mind.without_grounded(),
         }
     }
 }
@@ -507,6 +514,7 @@ impl From<Recall> for Setting {
             recall,
             drives: Drives::default(),
             mushroom: Some(Graft::FELT),
+            grounded: Some(GroundedSettings::PINNED),
         }
     }
 }
@@ -682,6 +690,24 @@ mod tests {
             ..default
         };
         assert!(plain.mind(7).wired().is_none());
+    }
+
+    #[test]
+    fn the_default_mind_is_the_judged_grounded_arm() {
+        let judged = Setting {
+            grounded: Some(GroundedSettings::PINNED),
+            ..Setting::from(Recall::default())
+        };
+        let default = Setting::from(Recall::default());
+        assert_eq!(default, judged);
+        let (a, b) = (default.mind(7), judged.mind(7));
+        assert!(a.grounded_state().is_some());
+        assert_eq!(a.grounded_state(), b.grounded_state());
+        let plain = Setting {
+            grounded: None,
+            ..default
+        };
+        assert!(plain.mind(7).grounded_state().is_none());
     }
 
     #[derive(Debug)]

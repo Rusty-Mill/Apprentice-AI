@@ -66,7 +66,12 @@ fn knows_words(mind: &Learner, mentor: &Mentor) -> bool {
 
 fn live(name: &str, seed: u64) -> Result<Life, SimError> {
     let mut sim = Sim::new(Setup::for_change(Change::Food).config, seed)?;
-    let mut mind = Setting::default().mind(seed);
+    let mut mind = Setting {
+        grounded: None,
+        ..Setting::default()
+    }
+    .mind(seed)
+    .routed(apprentice::routing::Table::legacy_mentor());
     mind.new_world();
     let teaching = Teaching {
         names: name.ends_with("naming"),

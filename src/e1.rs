@@ -134,6 +134,11 @@ pub fn companion_table() -> Table {
         .without(Route::WordToModel)
         .without(Route::ViewToWords)
         .without(Route::Meaning)
+        .without(Route::ViewToConcepts)
+        .without(Route::WordToConcepts)
+        .without(Route::ConceptToOrient)
+        .without(Route::MapToConcepts)
+        .without(Route::ConceptToPlan)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,7 +165,12 @@ pub struct CompanionMind {
 
 impl CompanionMind {
     pub fn new(seed: u64, life: Life) -> Result<Self, E1Error> {
-        let learner = Setting::default().mind(seed).routed(companion_table());
+        let learner = Setting {
+            grounded: None,
+            ..Setting::default()
+        }
+        .mind(seed)
+        .routed(companion_table());
         let net = concepts::net(seed)?;
         let concepts = Concepts::new(life.concepts);
         let words = Words::new(life.words);
@@ -1086,23 +1096,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn companion_table_cuts_only_the_four_legacy_mentor_word_routes() {
+    fn companion_table_carries_the_twenty_non_language_core_routes() {
         let t = companion_table();
-        for cut in [
-            Route::Word,
-            Route::WordToModel,
-            Route::ViewToWords,
-            Route::Meaning,
-        ] {
-            assert!(!t.carries(cut), "{cut:?} must be cut");
-        }
-        for r in Route::TODAY {
-            if !matches!(
+        for r in Route::ALL {
+            let is_language = matches!(
                 r,
-                Route::Word | Route::WordToModel | Route::ViewToWords | Route::Meaning
-            ) {
-                assert!(t.carries(r), "{r:?} must stay active");
-            }
+                Route::Word
+                    | Route::WordToModel
+                    | Route::ViewToWords
+                    | Route::Meaning
+                    | Route::ViewToConcepts
+                    | Route::WordToConcepts
+                    | Route::ConceptToOrient
+                    | Route::MapToConcepts
+                    | Route::ConceptToPlan
+            );
+            assert_eq!(t.carries(r), !is_language, "{r:?}");
         }
     }
 

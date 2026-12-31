@@ -127,11 +127,13 @@ fn lessons_course() {
 
 /// A mentor that names, hints and foretells: say before sensing, foretell
 /// after feeling, as the mentor and foretell experiments do, through the
-/// one runner.
+/// one runner (explicitly routed via `Table::legacy_mentor()` per `D278`).
 #[test]
 fn mentor_speaks_and_is_heard() {
     let mut sim = Sim::new(life::bushes(), SEED).expect("room");
-    let mut mind = learner();
+    let mut mind = learner()
+        .without_grounded()
+        .routed(apprentice::routing::Table::legacy_mentor());
     let teaching = Teaching {
         names: true,
         foretells: Foretell::Truly,

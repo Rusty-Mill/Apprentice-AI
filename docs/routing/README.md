@@ -285,13 +285,13 @@ look-alike views fall and cannot recover, and with weight 1.0 the drive
 (±1) outweighs the kind slot's eat value (≤ ~1). Shape and weight are
 untuned #1600 defaults (D86).
 
-## Grounded language and map-imagery routes (D74, D276)
+## Grounded language and map-imagery routes (D74, D276, on by default D278)
 
-Off-by-default routing-table plumbing (`D75`, `D276`) placing the Milestone
-`MC` grounded stack (`#1187` foveal `Concepts` over a 42-32-37 physics `Net`,
-`#1191` two-way `Words`, `#1193` shared-attention `gaze`, `#1736` E1 in-view
-orienting, and `#1738` E3 remembered-map navigation) inside `Apprentice`
-behind five explicit routes (`25..=29`) between existing `Region`s:
+Routing-table plumbing (`D75`, `D276`, flipped on by default in `D278`) placing
+the Milestone `MC` grounded stack (`#1187` foveal `Concepts` over a 42-32-37
+physics `Net`, `#1191` two-way `Words`, `#1193` shared-attention `gaze`,
+`#1736` E1 in-view orienting, and `#1738` E3 remembered-map navigation) inside
+`Apprentice` behind five explicit routes (`25..=29`) between existing `Region`s:
 
 - **Default isolation (`D1`, `D30`)**: `Route::TODAY` and `Table::today()`
   remain the exact 24 routes of today's brain, and `Apprentice::with_model`
@@ -316,9 +316,14 @@ behind five explicit routes (`25..=29`) between existing `Region`s:
 | 28 MapToConcepts | Hippocampus | Language | `WorldModel::known_beliefs()` projected into concept-word resonance | map beliefs do not reach `Language`; sight-only E1 still works |
 | 29 ConceptToPlan | Language | Motor | E3 contrastive map-goal utility bonus into `plan` (`map_bonus`) | no map utility bonus added to `plan` |
 
-`Route::ALL` is 29 (fitting inside `Table`'s `u32` route mask); `Route::TODAY`
-stays 24 until a separate `D1` default-flip PR with Nano's OK and the
-`D15`/`D151` spent-`1–200` break-nothing check (`D196`).
+`Route::ALL` is 29 (fitting inside `Table`'s `u32` route mask). Since `D278`,
+`GroundedSettings::PINNED` is on by default in `Apprentice::with_model` and
+`Setting::default()` (with `Apprentice::without_grounded` and
+`Setting { grounded: None, .. }` for ungrounded baselines), `Route::TODAY` and
+`Table::today()` (`== Table::grounded()`) list the 25 grounded default routes
+(`1..=5, 10..=29`, with `Apprentice::carries` defaulting `table: None` to
+`Table::today()`), and `Table::legacy_mentor()` (`Route::LEGACY_MENTOR`, 24
+routes `1..=24`) preserves legacy cell-kind `Mentor` routes `6..=9`.
 
 ### Marks
 

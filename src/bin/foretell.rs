@@ -103,7 +103,12 @@ impl Life {
             Mentor::new(teaching, seed + i as u64).with_voice(Voice(voice))
         };
         Self {
-            mind: Setting::default().mind(seed),
+            mind: Setting {
+                grounded: None,
+                ..Setting::default()
+            }
+            .mind(seed)
+            .routed(apprentice::routing::Table::legacy_mentor()),
             mentors: mentors
                 .iter()
                 .enumerate()
