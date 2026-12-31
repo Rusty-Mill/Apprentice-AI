@@ -81,11 +81,21 @@ pub enum Route {
     RewardToMushroom,
     /// Route 24: the mushroom's approach drive for eating here, to the planner.
     Approach,
+    /// Route 25: the waking view and transition, into grounded physics and concepts (D276).
+    ViewToConcepts,
+    /// Route 26: a speaker's word, into grounded word-concept links or goal trace (D276).
+    WordToConcepts,
+    /// Route 27: grounded concept-word resonance in view, to orienting (E1, D276).
+    ConceptToOrient,
+    /// Route 28: believed map squares from memory, into grounded concept imagery (D276).
+    MapToConcepts,
+    /// Route 29: grounded map-imagery resonance, to the planner (E3, D276).
+    ConceptToPlan,
 }
 
 impl Route {
     /// Every route, in docs/routing order.
-    pub const ALL: [Route; 24] = [
+    pub const ALL: [Route; 29] = [
         Route::View,
         Route::ForecastToVolatility,
         Route::Hunger,
@@ -110,6 +120,11 @@ impl Route {
         Route::ViewToMushroom,
         Route::RewardToMushroom,
         Route::Approach,
+        Route::ViewToConcepts,
+        Route::WordToConcepts,
+        Route::ConceptToOrient,
+        Route::MapToConcepts,
+        Route::ConceptToPlan,
     ];
 
     /// The routes of today's brain (docs/routing § Today's routes): every
@@ -170,6 +185,11 @@ impl Route {
             Route::ViewToMushroom => (Body, Mushroom),
             Route::RewardToMushroom => (Neuromod, Mushroom),
             Route::Approach => (Mushroom, Motor),
+            Route::ViewToConcepts => (Body, Language),
+            Route::WordToConcepts => (Mentor, Language),
+            Route::ConceptToOrient => (Language, Motor),
+            Route::MapToConcepts => (Hippocampus, Language),
+            Route::ConceptToPlan => (Language, Motor),
         }
     }
 
@@ -200,6 +220,22 @@ impl Table {
             routes: Route::TODAY.iter().fold(0, |m, r| m | r.bit()),
             awake: u16::MAX,
         }
+    }
+
+    /// Off-by-default grounded language and map-imagery table (docs/routing,
+    /// D276): today's routes with grounded routes 25–29 in place of legacy
+    /// cell-kind mentor routes 6–9 (`D147`, `D260`).
+    pub fn grounded() -> Self {
+        Self::today()
+            .without(Route::ViewToWords)
+            .without(Route::Word)
+            .without(Route::WordToModel)
+            .without(Route::Meaning)
+            .with(Route::ViewToConcepts)
+            .with(Route::WordToConcepts)
+            .with(Route::ConceptToOrient)
+            .with(Route::MapToConcepts)
+            .with(Route::ConceptToPlan)
     }
 
     /// The same table with `route`.
@@ -281,6 +317,59 @@ mod tests {
             assert_eq!(m & r.bit(), 0, "{r:?}");
             m | r.bit()
         });
-        assert_eq!(all.count_ones(), 24);
+        assert_eq!(all.count_ones(), 29);
+    }
+
+    #[test]
+    fn grounded_table_replaces_legacy_mentor_routes_while_today_is_unchanged() {
+        let today = Table::today();
+        for r in [
+            Route::ViewToConcepts,
+            Route::WordToConcepts,
+            Route::ConceptToOrient,
+            Route::MapToConcepts,
+            Route::ConceptToPlan,
+        ] {
+            assert!(!today.carries(r), "{r:?} must stay off in Table::today()");
+        }
+        let g = Table::grounded();
+        for r in [
+            Route::ViewToWords,
+            Route::Word,
+            Route::WordToModel,
+            Route::Meaning,
+        ] {
+            assert!(
+                !g.carries(r),
+                "legacy {r:?} must be cut in Table::grounded()"
+            );
+        }
+        for r in [
+            Route::ViewToConcepts,
+            Route::WordToConcepts,
+            Route::ConceptToOrient,
+            Route::MapToConcepts,
+            Route::ConceptToPlan,
+        ] {
+            assert!(g.carries(r), "{r:?} must carry in Table::grounded()");
+        }
+        let lang_asleep = g.asleep(Region::Language);
+        for r in [
+            Route::ViewToConcepts,
+            Route::WordToConcepts,
+            Route::ConceptToOrient,
+            Route::MapToConcepts,
+            Route::ConceptToPlan,
+        ] {
+            assert!(
+                !lang_asleep.carries(r),
+                "{r:?} must stop when Language sleeps"
+            );
+        }
+        let hippo_asleep = g.asleep(Region::Hippocampus);
+        assert!(!hippo_asleep.carries(Route::MapToConcepts));
+        assert!(hippo_asleep.carries(Route::ViewToConcepts));
+        assert!(hippo_asleep.carries(Route::ConceptToOrient));
+        assert!(hippo_asleep.carries(Route::ConceptToPlan));
     }
 }

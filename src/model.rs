@@ -122,6 +122,12 @@ pub trait WorldModel {
     fn map_in_use(&self) -> Option<usize> {
         None
     }
+
+    /// Wake-relative squares currently held in memory and their beliefs, in a
+    /// deterministic order (`D265`, `D276`); empty for stateless models.
+    fn known_beliefs(&self) -> Vec<(Pos, Belief)> {
+        Vec::new()
+    }
 }
 
 /// Most likely kind under `b`.

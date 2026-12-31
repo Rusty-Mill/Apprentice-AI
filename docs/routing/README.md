@@ -284,3 +284,57 @@ reward; the rule only depresses weights, so approach weights shared by
 look-alike views fall and cannot recover, and with weight 1.0 the drive
 (±1) outweighs the kind slot's eat value (≤ ~1). Shape and weight are
 untuned #1600 defaults (D86).
+
+## Grounded language and map-imagery routes (D74, D276)
+
+Off-by-default routing-table plumbing (`D75`, `D276`) placing the Milestone
+`MC` grounded stack (`#1187` foveal `Concepts` over a 42-32-37 physics `Net`,
+`#1191` two-way `Words`, `#1193` shared-attention `gaze`, `#1736` E1 in-view
+orienting, and `#1738` E3 remembered-map navigation) inside `Apprentice`
+behind five explicit routes (`25..=29`) between existing `Region`s:
+
+- **Default isolation (`D1`, `D30`)**: `Route::TODAY` and `Table::today()`
+  remain the exact 24 routes of today's brain, and `Apprentice::with_model`
+  (`Setting::default().mind(seed)`) keeps `grounded: None`. `Grounded` seeds
+  its physics `Net` from `seed ^ GROUNDED_NET_SALT` (`D51`), never drawing
+  from `Apprentice`'s tie-break RNG, and trains transitions on the next
+  waking `act(&next_obs)` after a non-sleeping `feel` so `Agent` and
+  `src/plug.rs` stay unchanged (`D56`).
+- **Opt-in switches**: `Apprentice::grounded(seed, GroundedSettings::PINNED)`
+  installs the occupant; `Table::grounded()` takes `Table::today()`, cuts
+  legacy 4-`Cell`-kind mentor routes `6..=9` (`ViewToWords`, `Word`,
+  `WordToModel`, `Meaning`, which otherwise leak around `Words::zero_all()`,
+  `D147`, `D260`), and carries routes `25..=29`. `Apprentice::forget_grounded`
+  restores the fresh birth state (`carry::wipe` and `bin/decline` `Arm::Full`,
+  `D245`).
+
+| # | From | To | What | Not carried |
+|---|---|---|---|---|
+| 25 ViewToConcepts | Body | Language | waking 3×3 view and transition into grounded `Net` and foveal `Concepts` | `Net` and `Concepts` unchanged; no sight orienting |
+| 26 WordToConcepts | Mentor | Language | pointed speech into `Words` (`w2c`/`c2w`); unpointed `:here` into `active_goal` trace | `Words` unchanged; `active_goal` untouched |
+| 27 ConceptToOrient | Language | Motor | E1 contrastive in-view directional pull into `choose` (`dir_bonus`) | no directional pull added; `Concepts`/`Words` still learn |
+| 28 MapToConcepts | Hippocampus | Language | `WorldModel::known_beliefs()` projected into concept-word resonance | map beliefs do not reach `Language`; sight-only E1 still works |
+| 29 ConceptToPlan | Language | Motor | E3 contrastive map-goal utility bonus into `plan` (`map_bonus`) | no map utility bonus added to `plan` |
+
+`Route::ALL` is 29 (fitting inside `Table`'s `u32` route mask); `Route::TODAY`
+stays 24 until a separate `D1` default-flip PR with Nano's OK and the
+`D15`/`D151` spent-`1–200` break-nothing check (`D196`).
+
+### Marks
+
+No fresh seeds (`D74`, `D276`):
+
+1. Unit tests (`cargo test --release --lib -- routing apprentice carry`):
+   `Table::today()` carries none of 25–29; `Table::grounded()` cuts 6–9 and
+   carries 25–29; each of 25–29 cut stops only its row; `Language` asleep
+   freezes `Net`, `Concepts`, `Words`, and `active_goal` bit-for-bit;
+   `Hippocampus` asleep stops `MapToConcepts` while sparing sight-only
+   `ConceptToOrient`; `forget_grounded` (and `carry::wipe` `Arm::Full`)
+   restores the birth occupant.
+2. Grounded off (`grounded: None`, default): golden hashes and all existing
+   `tests/routing.rs` checks byte-identical to `main`.
+3. Grounded on behind `Table::today()`: byte-identical to `mentored(None)`
+   and `raised(None)` on spent seed 101 (`tests/routing.rs`), while behind
+   `Table::grounded()` taught words drive E1 directional orienting and E3
+   out-of-view map navigation and cutting `ConceptToOrient`,
+   `MapToConcepts`, or `ConceptToPlan` abolishes its channel.
