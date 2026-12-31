@@ -1,17 +1,18 @@
-# Talk harness: `Person`, stateless local frozen-LLM verbal region, and replay (card #1735, D129, D146, D239, D240, D258, D259)
+# Talk harness: `Person`, stateless local frozen-LLM verbal region, and replay (card #1735, D129, D146, D239, D240, D258, D259, D275)
 
 **Status:** built **off by default** (`src/talk.rs`, `src/bin/talk.rs`,
-`tests/talk_sandbox.rs`, `D258`, `D259`), authorized under `D240` (`[stated]`,
-lifting `D4` narrowly for `#1735`, `#1736`, and `#1738` now that `#1187`, `#1191`,
-and `#1193` are built on `main`). **Zero learning-rule changes** (`D1`, `D30`,
-`D148` card 1): `Apprentice`, `src/caregiver.rs` (`D44` needs-only caregiver),
-`src/mentor.rs`, `src/plug.rs` (`D56` foreign-agent wire protocol),
-`Table::today()`, `tests/golden.rs`, and `tests/routing.rs` remain completely
-untouched and byte-identical.
+`tests/talk_sandbox.rs`, `D258`, `D259`, and upgraded in `D275` so `TalkSession`
+drives `e3::E3Mind` for live E1 sight comprehension and live E3 remembered-food map
+navigation on `:here <text>` queries), authorized under `D240` (`[stated]`, lifting
+`D4` narrowly for `#1735`, `#1736`, and `#1738`). **Default `Apprentice` untouched**
+(`D1`, `D30`): `Apprentice`, `Setting::default().mind(seed)`, `src/caregiver.rs`
+(`D44` needs-only caregiver), `src/mentor.rs`, `src/plug.rs` (`D56` foreign-agent
+wire protocol), `Table::today()`, `tests/golden.rs`, and `tests/routing.rs` remain
+completely untouched and byte-identical.
 
-Spends **zero fresh judging seeds** (`D74`, `D148`): `#1735` is plumbing and
-verification only, gated on deterministic cross-OS mechanical and safety tests
-(`T1`–`T5` in `src/talk.rs` and `tests/talk_sandbox.rs`).
+Spends **zero fresh judging seeds** (`D74`, `D148`): `#1735` / `D275` is harness and
+integration verification only, gated on deterministic cross-OS mechanical and safety
+tests (`T1`–`T6` in `src/talk.rs` and `tests/talk_sandbox.rs`).
 
 ## Why
 
@@ -254,3 +255,12 @@ cargo run --release --bin talk -- --llm-cmd "target/release/talk --stub-llm"   #
    `LocalLlmTranslator` enforces `DEADLINE`, `MAX_LINE`, closed-pipe failure, and
    cleared/offline env (as `src/plug.rs` tests do), and `tests/golden.rs` and
    `tests/routing.rs` remain byte-identical.
+6. **`T6` Live `E3Mind` E1 + E3 companion execution & replay (`D275`):**
+   `TalkSession` drives `e3::E3Mind` (`e1::companion_table()`, `orient_gain = 1.0`,
+   `map_gain = 2.0, word_decay = 0.90`): pointed utterances teach `Words`, unpointed
+   `:here <text>` queries (including after swapping `Translator A -> Translator B`)
+   steer E1 directional choice and E3 remembered-map navigation with zero `Words`
+   link self-teaching, backwards-compatible `#[serde(default)]` `e1`/`e3` header
+   configs and optional `target` on `heard` records deserialize v1 transcripts, and
+   `replay_session` rebuilds `E3Mind` (including `active_goal` trace bits) bit-for-bit
+   with no `Translator`.

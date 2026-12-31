@@ -180,11 +180,18 @@ pub struct E3Mind {
     queued: Vec<QueuedSpeech>,
     active_goal: Option<(Word, f64)>,
     freeze_verbal: bool,
+    last_gaze_concept: (usize, usize),
 }
 
 impl E3Mind {
     pub fn new(seed: u64, life: Life) -> Result<Self, E3Error> {
         let learner = Setting::default().mind(seed).routed(companion_table());
+        Self::with_learner(learner, seed, life)
+    }
+
+    /// Wraps an already-configured [`Learner`] (such as one built from custom
+    /// [`crate::dials::Dials`] and routed via [`companion_table`], `D275`).
+    pub fn with_learner(learner: Learner, seed: u64, life: Life) -> Result<Self, E3Error> {
         let net = concepts::net(seed)?;
         let concepts = Concepts::new(life.concepts);
         let words = Words::new(life.words);
@@ -200,11 +207,20 @@ impl E3Mind {
             queued: Vec::new(),
             active_goal: None,
             freeze_verbal: false,
+            last_gaze_concept: (0, 0),
         })
     }
 
     pub fn learner(&self) -> &Learner {
         &self.learner
+    }
+
+    pub fn learner_mut(&mut self) -> &mut Learner {
+        &mut self.learner
+    }
+
+    pub fn last_gaze_concept(&self) -> (usize, usize) {
+        self.last_gaze_concept
     }
 
     pub fn net(&self) -> &Net {
@@ -438,6 +454,7 @@ impl Agent for E3Mind {
             let x_fov = foveated_input(&obs.view, g_delta, self.gaze.focus, self.gaze.surround);
             let h_fov = self.net.hidden(&x_fov);
             let winner = self.concepts.win(&h_fov, self.step);
+            self.last_gaze_concept = (g_slot, winner);
             let n_concepts = self.concepts.list().len();
 
             if teaching_words.is_empty() {
@@ -447,6 +464,9 @@ impl Agent for E3Mind {
                     self.words.step(winner, n_concepts, Some(w));
                 }
             }
+        } else {
+            let (g_slot, _) = gaze_index(&obs.view);
+            self.last_gaze_concept = (g_slot, 0);
         }
 
         let action = self.learner.act(obs);
