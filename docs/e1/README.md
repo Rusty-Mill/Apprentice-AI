@@ -1,4 +1,4 @@
-# E1 behavioural directional comprehension & LLM-swap mark (card #1736, D145, D147, D239, D240, D260, D261, D263)
+# E1 behavioural directional comprehension & LLM-swap mark (card #1736, D145, D147, D239, D240, D260, D261, D263, D264)
 
 **Status:** built off by default in `src/e1.rs` and `src/bin/e1.rs`, with exact `D103`
 200-seed numeric bars pinned below (`D13`, `D212`, `D260`, `D261`, `D263`) and
@@ -9,9 +9,11 @@ built). **Off by default** (`D1`, `D30`): `Apprentice` defaults, `Table::today()
 `src/caregiver.rs` (`D44`), `src/mentor.rs`, `src/plug.rs` (`D56`),
 `tests/golden.rs`, and `tests/routing.rs` remain untouched and byte-identical.
 
-No fresh 200-seed judging block is allocated or spent yet (`BLOCKS = &[]`,
-`.github/judge/{run,report}.sh` remain parked fail-closed per `D243`; fresh block
-`7101+` requires Nano's separate direct OK, `D14`, `D189`).
+Fresh 200-seed judging block **`7101–7300` is allocated** to `e1::Life::PINNED`
+(`D264`, **NOT yet spent** — spent once and only when its single 8-shard GitHub
+judge run starts; locked in `src/bin/e1.rs` `BLOCKS`, held scripts
+`.github/judge/e1-{run,report}.sh`, while `.github/judge/{run,report}.sh` remain
+parked fail-closed on `main` per `D243`; next fresh `7301+`, `D14`, `D189`).
 
 ## Why
 
@@ -203,5 +205,5 @@ seeds, `D263` replaced the `0.35 <=` floor with `acc <= 0.65` + exact `40/40`
 | `8.0` | `1.000 [1.000, 1.000]` | `+0.610 [+0.502, +0.718]` | `1.000 [1.000, 1.000]` | `10/10` (`mean 0.458`) | `+0.522 [+0.498, +0.547]` | `10/10` | `+0.000 [+0.000, +0.000]` | `10/10` | `+0.500` (tie → `1.0` smaller gain) |
 
 `e1::Settings::PINNED` is frozen at `Settings { orient_gain: 1.0 }` (`e1::Life::PINNED`).
-`BLOCKS` in `src/bin/e1.rs` remains empty (`&[]`) until Nano allocates a fresh
-200-seed judging block (`7101+`, `D14`, `D189`).
+Fresh 200-seed judging block `7101–7300` is allocated and locked to `Life::PINNED` in
+`src/bin/e1.rs` `BLOCKS` (`D264`, **NOT yet spent**; next fresh `7301+`, `D14`, `D189`).
