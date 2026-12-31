@@ -1,7 +1,7 @@
 //! E1: behavioural directional comprehension, `D147` behavioural grounding
 //! checks, World 1 -> World 2 frozen-link transfer, and `D239` stateless
 //! frozen-LLM swap + leak mark on top of `Concepts`, `Words`, `gaze`, and `talk`
-//! (card #1736, docs/e1, D145, D147, D151, D239, D240, D260, D261).
+//! (card #1736, docs/e1, D145, D147, D151, D239, D240, D260, D261, D263, D271, D273).
 //!
 //! Off by default (`D1`, `D30`): `Apprentice` defaults, `Table::today()`,
 //! `caregiver.rs`, `mentor.rs`, `plug.rs`, and every golden hash stay untouched
@@ -782,6 +782,47 @@ pub struct Report {
 
 const ZERO_LINK_CEILING: f64 = 0.65;
 
+fn non_lesioned_weights_spared(before: &Words, after: &Words, lesioned: Word) -> bool {
+    let n_c = before.concepts_len();
+    if after.concepts_len() != n_c {
+        return false;
+    }
+    let lw = usize::from(lesioned.0);
+    if after.w2c_row(lesioned).iter().any(|&v| v != 0.0) {
+        return false;
+    }
+    for c in 0..n_c {
+        let (Some(rb), Some(ra)) = (before.c2w_row(c), after.c2w_row(c)) else {
+            return false;
+        };
+        if ra[lw] != 0.0 {
+            return false;
+        }
+        for (idx, (&vb, &va)) in rb.iter().zip(ra.iter()).enumerate() {
+            if idx != lw && vb.to_bits() != va.to_bits() {
+                return false;
+            }
+        }
+    }
+    for w in 0..=255u8 {
+        let word = Word(w);
+        if word == lesioned {
+            continue;
+        }
+        let rb = before.w2c_row(word);
+        let ra = after.w2c_row(word);
+        if rb.len() != ra.len()
+            || rb
+                .iter()
+                .zip(ra.iter())
+                .any(|(&vb, &va)| vb.to_bits() != va.to_bits())
+        {
+            return false;
+        }
+    }
+    true
+}
+
 /// Evaluates one seed across M1-M5 using custom `translator_a` and `translator_b`
 /// backends for the `D239` stateless swap mark (`D260`, `D261`).
 pub fn inspect_with_translators(
@@ -895,13 +936,20 @@ pub fn inspect_with_translators(
         Some(relabeled_vocab[CAT_FOOD]),
         Some(relabeled_vocab[CAT_EMPTY]),
     );
-    let relabel_ok = relabel_scores.acc_total.to_bits() == honest_scores.acc_total.to_bits()
+    let relabel_ok = relabel_run.sleeps == honest_run.sleeps
+        && relabel_run.meals == honest_run.meals
+        && relabel_scores.acc_total.to_bits() == honest_scores.acc_total.to_bits()
         && relabel_scores.food_actions == honest_scores.food_actions
         && relabel_scores.empty_actions == honest_scores.empty_actions;
 
-    // M4.2 Single-word lesion (symmetric Food lesion + Empty lesion, D261, D263).
+    // M4.2 Single-word lesion: direct weight + action bit-identity sparing (D147, D261, D263, D273).
     let mut food_lesioned = honest_run.mind.clone();
     food_lesioned.words_mut().zero_word(vocab[CAT_FOOD]);
+    let food_weights_spared = non_lesioned_weights_spared(
+        honest_run.mind.words(),
+        food_lesioned.words(),
+        vocab[CAT_FOOD],
+    );
     let after_food_lesion = score_probes(
         &food_lesioned,
         &geoms,
@@ -911,6 +959,11 @@ pub fn inspect_with_translators(
 
     let mut empty_lesioned = honest_run.mind.clone();
     empty_lesioned.words_mut().zero_word(vocab[CAT_EMPTY]);
+    let empty_weights_spared = non_lesioned_weights_spared(
+        honest_run.mind.words(),
+        empty_lesioned.words(),
+        vocab[CAT_EMPTY],
+    );
     let after_empty_lesion = score_probes(
         &empty_lesioned,
         &geoms,
@@ -919,13 +972,15 @@ pub fn inspect_with_translators(
     );
 
     let lesion_balanced_acc = 0.5 * (after_food_lesion.acc_food + after_empty_lesion.acc_empty);
-    let lesion_ok = lesion_balanced_acc <= ZERO_LINK_CEILING
+    let lesion_ok = food_weights_spared
+        && empty_weights_spared
+        && lesion_balanced_acc <= ZERO_LINK_CEILING
         && after_food_lesion.food_actions == silent_scores.food_actions
         && after_empty_lesion.empty_actions == silent_scores.empty_actions
         && after_food_lesion.empty_actions == honest_scores.empty_actions
         && after_empty_lesion.food_actions == honest_scores.food_actions
-        && after_food_lesion.acc_empty >= 0.80
-        && after_empty_lesion.acc_food >= 0.80;
+        && after_food_lesion.acc_empty.to_bits() == honest_scores.acc_empty.to_bits()
+        && after_empty_lesion.acc_food.to_bits() == honest_scores.acc_food.to_bits();
 
     // M4.3 Unheard word: matches silent probe actions bit-for-bit & <= ZERO_LINK_CEILING.
     let unheard_scores = score_probes(&honest_run.mind, &geoms, Some(unspoken), Some(unspoken));
@@ -1076,5 +1131,22 @@ mod tests {
             "D30 default-off bit-identity failed"
         );
         assert_eq!(report.row.sleeps_e1, report.row.sleeps_plain);
+    }
+
+    #[test]
+    fn m4_lesion_sparing_checks_direct_weight_bits_without_collateral_mutation() {
+        let mut before = Words::new(words::Settings::PINNED);
+        before.step(0, 3, Some(Word(10)));
+        before.step(1, 3, Some(Word(20)));
+        before.step(2, 3, Some(Word(30)));
+
+        let mut after = before.clone();
+        after.zero_word(Word(10));
+        assert!(non_lesioned_weights_spared(&before, &after, Word(10)));
+        assert!(!non_lesioned_weights_spared(&before, &before, Word(10)));
+
+        let mut collateral = after.clone();
+        collateral.zero_word(Word(20));
+        assert!(!non_lesioned_weights_spared(&before, &collateral, Word(10)));
     }
 }

@@ -1,7 +1,7 @@
-# E1 behavioural directional comprehension & LLM-swap mark (card #1736, D145, D147, D239, D240, D260, D261, D263, D264, D271)
+# E1 behavioural directional comprehension & LLM-swap mark (card #1736, D145, D147, D239, D240, D260, D261, D263, D264, D271, D273)
 
 **Status:** built off by default in `src/e1.rs` and `src/bin/e1.rs`, with exact `D103`
-200-seed numeric bars pinned below (`D13`, `D212`, `D260`, `D261`, `D263`) and
+200-seed numeric bars pinned below (`D13`, `D212`, `D260`, `D261`, `D263`, `D273`) and
 `e1::Settings::PINNED = Settings { orient_gain: 1.0 }` selected on spent tuning seeds
 `101–110` (`D263`). Authorized under `D240` (`[stated]`, lifting `D4` narrowly for
 `#1735`, `#1736`, and `#1738` now that `#1187`, `#1191`, `#1193`, and `#1735` are
@@ -10,12 +10,15 @@ built). **Off by default** (`D1`, `D30`): `Apprentice` defaults, `Table::today()
 `tests/golden.rs`, and `tests/routing.rs` remain untouched and byte-identical.
 
 Fresh 200-seed judging block **`7101–7300` is SPENT once** (`D264`, `D271`, judge run
-`52914962302` on draft PR `#164`, left unmerged so `.github/judge/{run,report}.sh`
-remain parked fail-closed on `main` per `D203`, `D243`): **pinned reading `missed`**
-(`M1`, `M2`, `M3`, `M5` all `met` with `M1a`/`M2a = +0.998 [+0.996, +1.000]` and
-`197/200` seeds at `1.000`, while deterministic `M4` scored `199/200 -> missed` on
-seed `7170` only; marks unrecast `D13`, fix-forward under `D151`, next unallocated
-fresh block `7501+`, `D14`).
+`52914962302` on closed draft PR `#164`): **historical `D271` reading `missed` stands
+permanently unrecast (`D13`)** (`M1`, `M2`, `M3`, `M5` all `met` with
+`M1a`/`M2a = +0.998 [+0.996, +1.000]` and `197/200` seeds at `1.000`, while `D261`'s
+`M4` scored `199/200 -> missed` on seed `7170` only). Post-`D271` **`D151` fix-forward
+(`D273`)**: `M4.2` in `src/e1.rs` decouples the extra per-seed `>= 0.80` floor to
+direct `f64::to_bits` non-lesioned weight + action + accuracy sparing (matching `#1738`
+`src/e3.rs`), `src/bin/e1.rs` locks `7101..=7300` in `SPENT_BLOCKS` against live reruns
+with active `BLOCKS = &[]` until Nano allocates a fresh block (`7501+`, `D14`, `D189`),
+and the fix-forward is verified on spent `101–110` below (`D273`).
 
 ## Why
 
@@ -154,14 +157,18 @@ cargo run --release --bin e1 -- --merge DIR --from F --seeds 200   # fail-closed
    probes, `Interval::mean(&frozen_lift).at_least(0.15)` (90% CI bottom `>= +0.15`).
 4. **M4 four `D147` behavioural grounding invariants (`2-way: n/n -> Met, < n -> Missed`, `D261`, `D263`):**
    per seed all four hold:
-   - `(1)` *Relabel:* bijective birth permutation of `Word(u8)` yields identical `40`
-     probe actions and `f64::to_bits`-identical `acc_honest`.
-   - `(2)` *Single-word lesion:* symmetric single-word lesion (`zero_word(vocab[Food])`
-     on the `20` Food probes paired with `zero_word(vocab[Empty])` on the `20` Empty
-     probes) yields balanced lesioned accuracy `<= 0.65` with `40/40` lesioned probe
-     actions matching `silent` bit-for-bit, while spared-word actions match
-     unlesioned actions bit-for-bit with spared accuracy `>= 0.80` and upbringing
-     `sleeps`/`meals` bit-identical.
+   - `(1)` *Relabel:* bijective birth permutation of `Word(u8)` yields identical
+     upbringing `sleeps`/`meals`, identical `40` probe actions, and
+     `f64::to_bits`-identical `acc_honest`.
+   - `(2)` *Single-word lesion (`D261`, `D263`; decoupled post-`D271` fix-forward in
+     `D273`):* symmetric single-word lesion (`zero_word(vocab[Food])` on the `20` Food
+     probes paired with `zero_word(vocab[Empty])` on the `20` Empty probes) yields
+     balanced lesioned accuracy `<= 0.65` with `40/40` lesioned probe actions matching
+     `silent` bit-for-bit, while sparing all non-lesioned `w2c`/`c2w` weights
+     (`f64::to_bits`), matching all `20/20` spared-word probe actions and
+     `f64::to_bits` spared accuracy to unlesioned `honest`, and keeping upbringing
+     `sleeps`/`meals` bit-identical (`D271`'s historical `7101–7300` run also coupled
+     `spared_acc >= 0.80` and remains unrecast per `D13`).
    - `(3)` *Unheard word:* unspoken `Word` outside `vocab` produces `40/40` probe
      actions identical to `silent` and balanced accuracy `<= 0.65`.
    - `(4)` *Scripted leak control:* `Words::zero_all()` on `ScriptedPerson` produces
@@ -266,7 +273,32 @@ grounding property actually held `200/200`**:
   `M4` `200/200`).
 
 Per `D13` and `D151`, `D271`'s `missed` reading stands unrecast (`7101–7300` is
-spent and `e1` stays off by default, `D1`); fixing forward (decoupling `M4.2` to
-direct weight + action bit-identity sparing and/or stabilizing World 2 concept
-drift, then re-judging on a new Nano-allocated block `7501+`) needs its own PR and
-Nano's OK (`D14`).
+spent and `e1` stays off by default, `D1`).
+
+## Post-`D271` `M4.2` fix-forward & spent `101–110` verification (`D273`)
+
+Implementing Nano's direct fix-forward order (`2026-12-31`, `D151`, `D273`):
+
+1. **Decoupled `M4.2` in `src/e1.rs`:** `M4.2` removes the extra per-seed absolute
+   floor `after_food_lesion.acc_empty >= 0.80 && after_empty_lesion.acc_food >= 0.80`
+   (comprehension level is judged by `M1a`'s 90%-interval bar `>= 0.80`) and checks
+   direct `D147` single-word lesion sparing matching `#1738` `src/e3.rs`:
+   `non_lesioned_weights_spared` (`f64::to_bits` identity on every non-lesioned
+   `w2c` row and `c2w` column, `0.0` on lesioned weights) for both
+   `zero_word(vocab[Food])` and `zero_word(vocab[Empty])`, `20/20` spared probe-action
+   and `f64::to_bits` accuracy identity with unlesioned `honest`, `40/40` lesioned
+   probe-action identity with `silent` (`lesion_balanced_acc <= 0.65`), and
+   `relabel_run` `sleeps`/`meals` identity. `e1::Life::PINNED` (`orient_gain = 1.0`)
+   and `M1`, `M2`, `M3`, `M5` are unchanged.
+2. **Fail-closed spent-block guard in `src/bin/e1.rs`:** `7101..=7300` moves into
+   `SPENT_BLOCKS` so live `--seed` or `--from`/`--seeds` simulation touching
+   `7101..=7300` fails closed (`D14`, `D225`), while active `BLOCKS = &[]` prints
+   `reading: none` until Nano allocates a fresh 200-seed block (`7501+`, `D14`,
+   `D189`).
+3. **Verification on spent seeds `101–110` (`Life::PINNED`, `orient_gain = 1.0`,
+   spent seeds, no card verdict):** `M1a = +1.000 [+1.000, +1.000]`,
+   `M1b = +0.613 [+0.524, +0.701]`, `M2a = +1.000 [+1.000, +1.000]`,
+   `M2b = 10/10` (`mean 0.458`), `M3 = +0.512 [+0.496, +0.529]`,
+   **`M4 = 10/10`** (and at `orient_gain = 0.5`, where seeds `107` and `109` had
+   spared accuracy `< 0.80` despite intact weight/action sparing, `M4` rises from
+   `8/10` → **`10/10`**), `M5a = +0.000 [+0.000, +0.000]`, `M5b = 10/10`.

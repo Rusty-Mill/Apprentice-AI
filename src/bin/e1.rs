@@ -29,11 +29,12 @@ four D147 grounding invariants, and M5 non-language sleeps/bit-identity guards,
 and writes DIR/e1.json (default runs/e1).
 
 Multi-seed mode (--from / --seeds, default 101 and 2 smoke; tune on --from 101
---seeds 10): evaluates the D103 marks (D261, D263) in parallel across
+--seeds 10): evaluates the D103 marks (D261, D263, D273) in parallel across
 FROM..FROM+N-1, optionally writing DIR/e1.csv. Merge mode (--merge DIR) reads
 DIR/shard-*/e1.csv and fails closed on missing or duplicate seeds. A card
-reading is printed only on an allocated 200-seed judging block
-(7101-7300 allocated to Life::PINNED, unspent; D264).";
+reading is printed only on an active allocated 200-seed judging block
+(7101-7300 is SPENT under D271 and locked fail-closed against live reruns;
+BLOCKS is empty until Nano allocates a fresh block 7501+, D14, D273).";
 
 /// M1a: honest E1 balanced 2-choice step accuracy, 90% CI bottom >= 0.80 (D145, D261).
 const ACC_BAR: f64 = 0.80;
@@ -46,9 +47,15 @@ const FROZEN_LIFT_BAR: f64 = 0.15;
 /// M5a: paired raw upbringing sleep difference `sleeps_e1 - sleeps_plain`, upper 90% <= +0.50.
 const SLEEP_DIFF_BAR: f64 = 0.50;
 
-/// Allocated 200-seed judging blocks, each locked to its candidate life (D261, D263, D264).
-/// 7101-7300 is allocated to `Life::PINNED` (unspent until its single judge run starts, D264).
-const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[(7101..=7300, Life::PINNED)];
+/// Historical judging blocks already SPENT once: live simulation touching any
+/// seed in these ranges fails closed so a post-verdict fix-forward cannot
+/// re-simulate a spent block (D13, D14, D225, D271, D273).
+const SPENT_BLOCKS: &[(RangeInclusive<u64>, &str)] =
+    &[(7101..=7300, "D264, D271, run 52914962302")];
+
+/// Active allocated 200-seed judging blocks, each locked to its candidate life (D261, D273).
+/// Empty until Nano allocates a fresh 200-seed block (`7501+`, D14, D189).
+const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[];
 
 const CSV_HEADER: &str = "\
 seed,orient_gain,concepts,heard_words,acc_honest,acc_food,acc_empty,acc_random,\
@@ -83,6 +90,21 @@ fn split_cmd(s: &str, flag: &str) -> Result<Vec<String>, String> {
     } else {
         Ok(parts)
     }
+}
+
+fn check_spent_blocks_in(
+    spent_blocks: &[(RangeInclusive<u64>, &str)],
+    seeds: &[u64],
+) -> Result<(), String> {
+    if let Some((r, why)) = spent_blocks
+        .iter()
+        .find(|(r, _)| seeds.iter().any(|s| r.contains(s)))
+    {
+        return Err(format!(
+            "judging block {r:?} is already spent ({why}); fix-forward runs require a newly allocated fresh block (D13, D14, D273)"
+        ));
+    }
+    Ok(())
 }
 
 fn check_blocks_in(
@@ -197,11 +219,13 @@ fn parse(args: &[String]) -> Result<Mode, String> {
             .checked_add(n - 1)
             .ok_or("--from + --seeds overflows u64")?;
         let seeds: Vec<u64> = (f..=end).collect();
+        check_spent_blocks_in(SPENT_BLOCKS, &seeds)?;
         check_blocks_in(BLOCKS, &seeds, &life)?;
         return Ok(Mode::Multi { seeds, life, out });
     }
 
     let s = seed.unwrap_or(101);
+    check_spent_blocks_in(SPENT_BLOCKS, &[s])?;
     check_blocks_in(BLOCKS, &[s], &life)?;
     Ok(Mode::Single {
         seed: s,
@@ -660,17 +684,27 @@ mod tests {
     }
 
     #[test]
-    fn blocks_guard_refuses_non_pinned_override_on_locked_range() {
-        let locked = [(7101..=7300, Life::PINNED)];
+    fn spent_blocks_refuse_live_reruns_and_blocks_guard_locks_active_ranges() {
+        // 7101-7300 is SPENT once under D271 and must refuse any live simulation (D14, D273).
+        assert!(check_spent_blocks_in(SPENT_BLOCKS, &[7101]).is_err());
+        assert!(check_spent_blocks_in(SPENT_BLOCKS, &[7100, 7101]).is_err());
+        assert!(check_spent_blocks_in(SPENT_BLOCKS, &[101, 110]).is_ok());
+        assert!(parse(&s(&["--seed", "7101"])).is_err());
+        assert!(parse(&s(&["--from", "7101", "--seeds", "200"])).is_err());
+        assert!(parse(&s(&["--from", "7100", "--seeds", "2"])).is_err());
+        // Offline --merge remains usable to inspect historical shard CSVs, with reading: none while BLOCKS is empty.
+        assert!(parse(&s(&["--merge", "runs", "--from", "7101", "--seeds", "200"])).is_ok());
+        assert!(!is_judged_block(BLOCKS, &(7101..=7300).collect::<Vec<_>>()));
+
+        // Active block lock logic remains enforced once a new fresh block is allocated.
+        let locked = [(7501..=7700, Life::PINNED)];
         let custom = Life {
             e1: Settings { orient_gain: 9.0 },
             ..Life::PINNED
         };
-        assert!(check_blocks_in(&locked, &[7101], &custom).is_err());
-        assert!(check_blocks_in(&locked, &[7100, 7101], &custom).is_err());
-        assert!(check_blocks_in(&locked, &[7101], &Life::PINNED).is_ok());
-        assert!(parse(&s(&["--from", "7101", "--seeds", "2", "--gain", "2.0"])).is_err());
-        assert!(parse(&s(&["--from", "7101", "--seeds", "200"])).is_ok());
-        assert!(is_judged_block(BLOCKS, &(7101..=7300).collect::<Vec<_>>()));
+        assert!(check_blocks_in(&locked, &[7501], &custom).is_err());
+        assert!(check_blocks_in(&locked, &[7500, 7501], &custom).is_err());
+        assert!(check_blocks_in(&locked, &[7501], &Life::PINNED).is_ok());
+        assert!(is_judged_block(&locked, &(7501..=7700).collect::<Vec<_>>()));
     }
 }
