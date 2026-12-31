@@ -1,13 +1,15 @@
-# Shared-attention gaze naming (card #1193, D240, D254, D256, D257)
+# Shared-attention gaze naming (card #1193, D240, D254, D256, D257, D270)
 
 Bottom-up channel-invariant gaze pop-out, cortical-magnification foveated 3×3
 percept projection, and caregiver-voice (`Voice(0)`) shared-attention naming on
-top of `Concepts` (`#1187`, `D248`) and `Words` (`#1191`, `D249`, `D252`, `D253`).
-**Read-only and off by default** (`D1`, `D30`): `Apprentice`, `src/caregiver.rs`
-(`D44` needs-only caregiver), `src/mentor.rs`, `src/plug.rs`, `Table::today()`,
-`tests/golden.rs`, and `tests/routing.rs` remain completely untouched and
-byte-identical. No fresh seeds spent; marks and tuning rule pinned before any run
-(`D13`, `D212`, `D256`), tuned and previewed on spent `101–110` only (`D14`).
+top of `Concepts` (`#1187`, `D248`, `D268`) and `Words` (`#1191`, `D249`, `D252`,
+`D253`, `D269`). **Read-only and off by default** (`D1`, `D30`): `Apprentice`,
+`src/caregiver.rs` (`D44` needs-only caregiver), `src/mentor.rs`, `src/plug.rs`,
+`Table::today()`, `tests/golden.rs`, and `tests/routing.rs` remain completely
+untouched and byte-identical. Marks and tuning rule pinned before any run (`D13`,
+`D212`, `D256`), tuned on spent `101–110` (`D14`), and **judged once on fresh
+`6901–7100` (`D257`, `D270`, run `52914952804`): `met`** (stays off by default, `D1`,
+`D254`).
 
 ## Why
 
@@ -215,12 +217,38 @@ reported by kind: Food comp 1.000 prod 1.000; Wall comp 1.000 prod 1.000
 reading: none (not a whole judging block)
 ```
 
+## Judged result on 6901–7100 (`Life::PINNED`, D257, D270)
+
+Judge run **`52914952804`** (`https://github.com/Rusty-Mill/Apprentice-AI/actions/runs/52914952804`,
+draft run-only PR `#157`, left unmerged per `D203`, `D243`; PR runner head
+`093ddaba52c386cdb9c2af5409639bca6af57f69`, tested merge candidate
+`1185afb5a68af57ab5a4b8b85f041ff69c3e75a3` from `shard-0`), `200/200` seeds merged
+(`6901–7100` **SPENT once**, `D14`), offline cross-OS Windows `--merge` byte-identical
+to Linux `report.txt` (`D30`, `D241`). Candidate: `gaze::Life::PINNED`
+(`concepts = { recruit: 2.0, cap: 80 }`, `words = { rate: 0.05, decay: 0.0,
+contrast: 1.0 }`, `gaze = { uniform_rate: 0.25, focus: 3.0, surround: 0.0 }`,
+`first = 3,000`, `new = 1,000`, marks unrecast `D13`):
+
+```text
+marks (verdict):
+  M1a spatial comp >= 0.75:              +1.000 [+1.000, +1.000] -> met
+  M1b comp lift vs random >= 0.15:       +0.511 [+0.494, +0.527] -> met
+  M1c comp lift vs misaligned >= 0.10:   +0.458 [+0.444, +0.472] -> met
+  M1  spatial comprehension (worst):     met
+  M2a foveated prod >= 0.55:             +1.000 [+1.000, +1.000] -> met
+  M2b prod lift vs random >= 0.20:       +0.670 [+0.643, +0.697] -> met
+  M2c prod lift vs misaligned >= 0.10:   +0.771 [+0.747, +0.796] -> met
+  M2  foveated production (worst):       met
+  M3  W1->W2 frozen comp lift >= 0.10:   +0.530 [+0.513, +0.547] -> met
+  M4  D147 + S_4 symmetry checks (5/5):  200/200 -> met
+  M5  watched bit-identical (D30):       200/200 -> met
+reported (not scored): E1 >=0.80 ref met; spoken 87.6%; comp rnd 0.489 mis 0.542; prod rnd 0.330 mis 0.229; frozen 0.993 vs rnd 0.463; preq W2 comp 1.000 prod 0.999
+reported by kind: Food comp 1.000 prod 1.000; Wall comp 1.000 prod 1.000
+reading: met: shared-attention gaze passes spatial comprehension, foveated production, transfer, grounding/symmetry and bit-identity (#1193); stays off by default (D1, D254)
+```
+
 ## Not done
-Single 8-shard judging run on allocated fresh 200-seed block **`6901–7100`**
-(`D257`: `(6901..=7100, Life::PINNED)` locked in `src/bin/gaze.rs` `BLOCKS` and
-held fail-closed `.github/judge/gaze-{run,report}.sh` added; `.github/judge/{run,report}.sh`
-remain parked fail-closed on `main` per `D243` and `6901–7100` stays unspent until
-triggered on a run-only judge PR, `D14`, `D203`); `Person` harness and stateless
-local frozen-LLM front end (`#1735`); behavioural E1 directional comprehension +
-`D239` swap test (`#1736`); behavioural E3 out-of-view map navigation (`#1738`,
-`Q92`).
+Fresh judging block `6901–7100` is now **SPENT once** (`D270`, `.github/judge/{run,report}.sh`
+remain parked fail-closed on `main` per `D203`, `D243`). Downstream `MC` pieces
+(`#1735` `src/talk.rs`, `#1736` `src/e1.rs`, `#1738` `src/e3.rs`) are built off by
+default; any `D1` default flip is its own PR with Nano's OK.

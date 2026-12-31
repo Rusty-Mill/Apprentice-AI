@@ -1,4 +1,4 @@
-# E3 out-of-view remembered-food map navigation & LLM-swap mark (card #1738, D145, D147, D239, D240, D262, D265, D266, Q92)
+# E3 out-of-view remembered-food map navigation & LLM-swap mark (card #1738, D145, D147, D239, D240, D262, D265, D266, D272, Q92)
 
 **Status:** built off by default in `src/e3.rs` and `src/bin/e3.rs`, with exact `D103`
 200-seed numeric bars, `D12` paired estimator, and the `101–110` `(map_gain,
@@ -9,13 +9,12 @@ narrowly for `#1735`, `#1736`, and `#1738`). **Off by default** (`D1`, `D30`):
 `src/mentor.rs`, `src/plug.rs` (`D56`), `tests/golden.rs`, and `tests/routing.rs`
 remain untouched and byte-identical.
 
-Fresh 200-seed judging block **`7301–7500`** is allocated to `e3::Life::PINNED`
-(`map_gain = 2.0, word_decay = 0.90`, `D266`) and **NOT yet spent** (`BLOCKS` locks
-`(7301..=7500, Life::PINNED)` in `src/bin/e3.rs`, held scripts
-`.github/judge/e3-{run,report}.sh` fail closed without `BLOCK`, and
-`.github/judge/{run,report}.sh` remain parked fail-closed on `main` per `D203`,
-`D243`; spent once and only when its single 8-shard GitHub judge run starts; next
-unallocated fresh block is `7501+`, `D14`, `D189`, `D266`).
+Fresh 200-seed judging block **`7301–7500` is SPENT once** (`D266`, `D272`, judge run
+`52914974480` on draft PR `#166`, left unmerged so `.github/judge/{run,report}.sh`
+remain parked fail-closed on `main` per `D203`, `D243`): **pinned reading `met`**
+(`M1 = -42.0% [-43.6%, -40.3%]`, `M2a = -42.0%`, `M2b = 200/200`, `M3 = -42.3%`,
+`M4 = 200/200`, `M5a = +0.000`, `M5b = 200/200`; stays off by default, `D1`; next
+unallocated fresh block remains `7501+`, `D14`, `D189`).
 
 ## Why
 
@@ -217,11 +216,38 @@ cargo run --release --bin e3 -- --merge DIR --from F --seeds 200   # fail-closed
 | `(4.0, 0.90)` | `7.86` | `15.34` | `15.78` | `20.85` | `-46.7% [-54.1%, -38.1%]` (`-7.483`) | `-46.7% [-54.1%, -38.1%]` | `-40.8% [-50.7%, -29.0%]` | `40.8%` |
 | `(4.0, 0.95)` | `7.86` | `15.18` | `15.78` | `20.21` | `-46.4% [-53.0%, -38.8%]` (`-7.325`) | `-46.4% [-53.0%, -38.8%]` | `-40.1% [-49.9%, -28.4%]` | `40.1%` |
 
-- **Frozen candidate & allocated judging block (`D265`, `D266`):**
+- **Frozen candidate & judged block (`D265`, `D266`, `D272`):**
   `e3::Settings::PINNED = Settings { map_gain: 2.0, word_decay: 0.90 }`
   (`e3::Life::PINNED`) maximizes `min(-change_m1.mid, -change_m2a.mid, -change_m3.mid) = 41.8%`
   while satisfying `M2b = 10/10`, `M4 = 10/10`, `M5b = 10/10`, and
-  `mean(sleep_diff) = +0.000 <= 0.50`. Fresh 200-seed block **`7301–7500`** is
-  allocated to `Life::PINNED` (`BLOCKS = &[(7301..=7500, Life::PINNED)]`,
-  `.github/judge/e3-{run,report}.sh`, **unspent** until its single judge run starts,
-  `D266`); next unallocated fresh block is `7501+` (`D14`, `D189`).
+  `mean(sleep_diff) = +0.000 <= 0.50`, locked to `BLOCKS = &[(7301..=7500, Life::PINNED)]`
+  in `src/bin/e3.rs` (`D266`).
+
+## Judged result on 7301–7500 (`Life::PINNED` `map_gain = 2.0, word_decay = 0.90`, D266, D272)
+
+Judge run **`52914974480`** (`https://github.com/Rusty-Mill/Apprentice-AI/actions/runs/52914974480`,
+draft run-only PR `#166`, left unmerged per `D203`, `D243`; PR runner head
+`e853d43554080b1f62e181ac45692fea8ca95bdc`, tested merge candidate
+`562ed3d2d5d3286c5bcaaef014604a13d6096957` from `shard-0`), `200/200` seeds merged
+(`7301–7500` **SPENT once**, `D14`), offline cross-OS Windows `--merge` byte-identical
+to Linux `report.txt` (`D30`, `D241`). Candidate: `e3::Life::PINNED` (`map_gain =
+2.0, word_decay = 0.90`, marks unrecast `D13`; `199/200` seeds had eligible World 2
+E3 snapshots, with seed `7445` having `0` eligible snapshots):
+
+```text
+e3: seeds 7301..=7500 (n=200, allocated 200-seed judging block, map_gain=2.00, word_decay=0.90)
+  probes: eligible_seeds=199/200  mean_probes=11.9 (of 232.4 eligible)  mean_hunger=0.354
+  steps (<= 40): honest=8.76  random=15.68  silent=16.36  distractor(Wall)=16.40  swapped=8.76  map_wiped=23.50  frozen_honest=8.66  frozen_random=15.66
+  M1  E3 steps change vs random (bar <= -30%): -42.0% [-43.6%, -40.3%] -> met  (raw diff -6.928 [-7.321, -6.534] steps)
+  M2a D239 swapped (A->B) change (bar <= -30%): -42.0% [-43.6%, -40.3%] -> met
+  M2b D239 swapped zero_all leak == silent:   200/200 -> met  (M2 overall: met)
+  M3  W1->W2 frozen-link change  (bar <= -15%): -42.3% [-44.0%, -40.5%] -> met
+  M4  D147 + forget_maps grounding (5/5):     200/200 -> met
+  M5a sleeps_e3 - sleeps_plain   (bar <= +0.50): +0.000 [+0.000, +0.000] -> met
+  M5b D30 default-off bit-identity:           200/200 -> met  (M5 overall: met)
+  card #1738 reading: met — met: E3 out-of-view map navigation and D239 stateless LLM swap pass (#1738); stays off by default (D1)
+```
+
+Fresh judging block `7301–7500` is now **SPENT once** (`D272`); `e3` stays off by
+default (`D1`), and the next unallocated fresh high-water mark remains **`7501+`**
+(`D14`, `D189`).

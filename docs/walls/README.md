@@ -385,8 +385,56 @@ Life { turning: 20000, walking: 400000, walls: 400000, test: 2000, window: 100, 
 reading: none (not a whole judging block)
 ```
 
-Not a verdict: fresh judging block **`5701–5900`** is allocated to `Life::TRACED`
-(`D250`, locked in `src/bin/walls.rs` `BLOCKS`, held scripts
-`.github/judge/walls-traced-{run,report}.sh`) and **not yet spent**
-(`.github/judge/run.sh` and `report.sh` stay parked fail-closed on `main` per
-`D243` until its single judge run starts); `Trace` remains off by default (`D1`).
+Fresh judging block **`5701–5900`** was allocated to `Life::TRACED` (`D250`,
+locked in `src/bin/walls.rs` `BLOCKS`, held scripts
+`.github/judge/walls-traced-{run,report}.sh`) and judged **once** below (`D267`);
+`Trace` remains off by default (`D1`).
+
+## Re-judge result on 5701–5900 (#1983, `Life::TRACED`, D250, D267)
+
+Judge run **`52914987443`** (`https://github.com/Rusty-Mill/Apprentice-AI/actions/runs/52914987443`,
+draft run-only PR `#148`, left unmerged so `.github/judge/{run,report}.sh` remain
+parked fail-closed on `main` per `D203`, `D243`; PR runner head
+`3b8a6fa581466ac7248324bed06eafd42663a2fb`, tested merge candidate
+`93246b511807221f24bb6db6d81cf20ef94b6f16` from `shard-0`), `200/200` seeds merged
+(`5701–5900` **SPENT once**, `D14`), offline cross-OS Windows `--merge` byte-identical
+to Linux `report.txt` (`D30`, `D241`). Candidate: `walls::Life::TRACED` (`cap =
+Some(100.0)`, `trace = Some(Trace { decay: 1.0, floor: 0.0001 })`, all other
+`D107` life settings and `D126` reading-B marks unchanged, `D13`):
+
+| Mark | Result | Verdict |
+|---|---|---|
+| 1 bump one-ahead (`bottom >= 0.95`) | `200/200` pass, share `+1.000 [+0.987, +1.000]` | **met** |
+| 2 walls world (`bottom >= 0.95`) | `192/200` pass, share `+0.960 [+0.930, +0.977]` | **unclear** |
+| 3 turning drop (`held if top <= 0.05`) | `+0.000 [+0.000, +0.000]` | **held** |
+| 4 walking drop (`held if top <= 0.05`) | `+0.007 [+0.005, +0.008]` | **held** |
+
+Verbatim merged verdict lines (`walls --merge runs --from 5701 --seeds 200 --cap 100 --trace 1.0 --floor 0.0001`):
+
+```text
+1 bump one-ahead:  200/200 pass, share +1.000 [+0.987, +1.000]  (bottom >= 0.95): met
+2 walls world:     192/200 pass, share +0.960 [+0.930, +0.977]  (bottom >= 0.95): unclear
+3 turning drop:    +0.000 [+0.000, +0.000]  (held if top <= 0.05): held
+4 walking drop:    +0.007 [+0.005, +0.008]  (held if top <= 0.05): held
+reading: unclear: no reading
+```
+
+Reported diagnostics (not judged): `C` means `one-ahead = 0.9865 (min 0.890)`,
+`two-ahead = 0.9844 (min 0.890)`, `after stares >= 5 = 0.9766 (min 0.878)`;
+end-of-`B` means `one-ahead = 0.9969`, `two-ahead = 0.9958`, `after stares >= 5 =
+0.9942`; `false touch = 0.000 (max 0.000)`; `bumps per 1,000 C steps = 61.13`.
+The 8 non-passing seeds on Mark 2 (`5733, 5738, 5745, 5775, 5783, 5784, 5817,
+5830`) split into 5 window-boundary seeds (`5745, 5775, 5784, 5817, 5830`: `C
+one-ahead = 0.930–0.940`, `two-ahead = 0.920–0.940`, `stare5 = 0.959–0.980`) and 3
+seeds whose Phase B walking prototype separation was already low before walls went
+up (`5733, 5738, 5783`: `B one-ahead = 0.880–0.910`, `walkB = 0.824–0.851`).
+
+**Reading (`D267`, unrecast `D13`):** **`unclear: no reading`**. Across the three
+judged 200-seed blocks (`D160` uncapped `3501–3700` → `D225` `cap = 100` `5501–5700`
+→ `D267` `Life::TRACED` `5701–5900`), Mark 2 rose from `0/200` (`+0.000`, *missed*)
+→ `177/200` (`+0.885 [+0.843, +0.917]`, *missed*) → `192/200` (`+0.960 [+0.930,
++0.977]`, point share above `0.95` with 90% Wilson lower edge `0.930` straddling
+`0.95`, *unclear*), while Mark 4's walking drop improved `8×` vs `D160` and `4.5×`
+vs `D225` (`+0.056` *decayed* → `+0.032` *held* → `+0.007` *held*). Per `D1`, `D13`,
+and `D14`, `5701–5900` is spent, `Trace` remains `None` by default, and any further
+fix or re-judge on a new fresh block (`7501+`) requires Nano's OK (`D151`).

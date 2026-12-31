@@ -1,11 +1,12 @@
-# Word layer: two-way `Word ↔ Concept` slow links (card #1191, D249, D252, D253, D255)
+# Word layer: two-way `Word ↔ Concept` slow links (card #1191, D249, D252, D253, D255, D269)
 
 Two-way slow associative links between discrete `Word(u8)` nodes and `Concepts`
-units (`#1187`, `D217`–`D220`, `D248`). **Read-only and off by default** (`D1`,
+units (`#1187`, `D217`–`D220`, `D248`, `D268`). **Read-only and off by default** (`D1`,
 `D30`): `Apprentice`'s existing kind-keyed `told`/`lexicon`, `WorldModel::hear`,
 `Table::today()`, `tests/golden.rs`, and `tests/routing.rs` remain completely
-untouched and byte-identical. No fresh seeds spent; tuned and previewed on spent
-`101–110` only (`D14`).
+untouched and byte-identical. Tuned on spent `101–110` (`D252`, `D253`) and **judged
+once on fresh `6701–6900` (`D255`, `D269`, run `52914941664`): `met`** (stays off by
+default, `D1`, `D249`).
 
 ## Why
 
@@ -303,11 +304,37 @@ reported by kind: Food comp 0.789 prod 0.373; Wall comp 0.729 prod 0.663
 reading: none (not a whole judging block)
 ```
 
+## Judged result on 6701–6900 (`Life::PINNED` `contrast = 1.0`, D255, D269)
+
+Judge run **`52914941664`** (`https://github.com/Rusty-Mill/Apprentice-AI/actions/runs/52914941664`,
+draft run-only PR `#154`, left unmerged per `D203`, `D243`; PR runner head
+`48d1eed01d52961a8bc097384dbfc8ecd4cb30c7`, tested merge candidate
+`c16f1c6de0324a3e147f0e67f79a672711482abc` from `shard-0`), `200/200` seeds merged
+(`6701–6900` **SPENT once**, `D14`), offline cross-OS Windows `--merge` byte-identical
+to Linux `report.txt` (`D30`, `D241`). Candidate: `words::Life::PINNED`
+(`concepts::Settings::PINNED` `{ recruit: 2.0, cap: 80 }`, `words::Settings::PINNED`
+`{ rate: 0.05, decay: 0.0, contrast: 1.0 }`, `first = 3,000`, `new = 1,000`, marks
+unrecast `D13`):
+
+```text
+marks (verdict):
+  M1a comprehension >= 0.75:             +0.797 [+0.784, +0.809] -> met
+  M1b comp lift vs random >= 0.15:       +0.328 [+0.313, +0.343] -> met
+  M1  comprehension combined (worst):    met
+  M2a production >= 0.55:                +0.626 [+0.611, +0.640] -> met
+  M2b prod lift vs random >= 0.20:       +0.347 [+0.330, +0.363] -> met
+  M2  production combined (worst):       met
+  M3  W1->W2 frozen comp lift >= 0.10:   +0.124 [+0.113, +0.135] -> met
+  M4  D147 grounding checks (4/4):       200/200 -> met
+  M5  watched bit-identical (D30):       200/200 -> met
+reported (not scored): random comp 0.469, random prod 0.279; frozen comp 0.642 vs random 0.518; prequential W2 comp 0.794 prod 0.586
+reported by kind: Food comp 0.798 prod 0.404; Wall comp 0.712 prod 0.729
+reading: met: word layer passes comprehension, production, transfer, grounding and bit-identity (#1191); stays off by default (D1, D249)
+```
+
 ## Not done
-Single 8-shard judging run on allocated fresh 200-seed block **`6701–6900`**
-(`D255`: `(6701..=6900, Life::PINNED)` locked in `src/bin/words.rs` `BLOCKS` and
-held fail-closed `.github/judge/words-{run,report}.sh` added; `.github/judge/{run,report}.sh`
-remain parked fail-closed on `main` per `D243` and `6701–6900` stays unspent until
-triggered on a run-only judge PR, `D14`, `D203`); `Person` harness and stateless
-local frozen-LLM front end (`#1735`); behavioural E1 comprehension + `D239` swap
-test (`#1736`); behavioural E3 out-of-view map navigation (`#1738`, `Q92`).
+Fresh judging block `6701–6900` is now **SPENT once** (`D269`, `.github/judge/{run,report}.sh`
+remain parked fail-closed on `main` per `D203`, `D243`). Downstream `MC` pieces
+(`#1193` `src/gaze.rs`, `#1735` `src/talk.rs`, `#1736` `src/e1.rs`, `#1738`
+`src/e3.rs`) are built off by default; any `D1` default flip onto `Apprentice` is
+its own PR with Nano's OK.

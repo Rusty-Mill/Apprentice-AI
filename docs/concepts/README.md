@@ -1,10 +1,11 @@
-# Concept layer (card #1187, D217–D220, D246, D248)
+# Concept layer (card #1187, D217–D220, D246, D248, D251, D268)
 
 Inspectable categories over the physics network's hidden activity. **Read-only**:
 a watcher learns concepts from the net's hidden layer; nothing reaches behaviour.
 Off by default (the apprentice never holds one), so every existing output is
-byte-identical (D30). No fresh seeds spent; tuned and previewed on spent 101–110
-only (D14).
+byte-identical (D30). Tuned on spent `101–110` (`D248`) and **judged once on fresh
+`6501–6700` (`D251`, `D268`, run `52914931487`): `met`** (stays read-only and off by
+default, `D1`, `D218`).
 
 ## What a concept is
 `src/concepts.rs`: a prototype of hidden activity (centroid), a win count, birth
@@ -142,11 +143,33 @@ reported view-majority concepts (mean units / seeds>=1): Food 8.7 (9/10), Wall 4
 reading: none (not a whole judging block)
 ```
 
+## Judged result on 6501–6700 (`Life::PINNED` `cap = 80`, D251, D268)
+
+Judge run **`52914931487`** (`https://github.com/Rusty-Mill/Apprentice-AI/actions/runs/52914931487`,
+draft run-only PR `#149`, left unmerged per `D203`, `D243`; PR runner head
+`7d5cf9f514bcc793d402c743536268a74bd2a4c2`, tested merge candidate
+`77e530d6bd31443eff0f1b343cf03e5ff7c64295` from `shard-0`), `200/200` seeds merged
+(`6501–6700` **SPENT once**, `D14`), offline cross-OS Windows `--merge` byte-identical
+to Linux `report.txt` (`D30`, `D241`). Candidate: `concepts::Life::PINNED`
+(`Settings { recruit: 2.0, cap: 80 }`, `first = 3,000`, `new = 1,000`, `SETTLE = 50`,
+marks unrecast `D13`):
+
+```text
+marks (verdict):
+  M1a view-purity lift >= 0.05:      +0.231 [+0.215, +0.247] -> met
+  M1b food & wall concepts >= 0.80:  177/200 pass, share +0.885 [+0.843, +0.917] -> met
+  M1  purity combined (worst):       met
+  M2  centre stability >= 0.90:      +0.978 [+0.976, +0.980] -> met
+  M3  watched bit-identical (D30):   200/200 -> met
+reported (not scored): view purity 0.868 vs base 0.637; centre purity 0.982 vs base 0.962
+reported stability: centre w1 0.994 w2 0.955; view-anchor overall 0.810 (w1 0.901 w2 0.678)
+reported view-majority concepts (mean units / seeds>=1): Food 7.5 (177/200), Wall 48.6 (200/200), Hazard 18.6 (195/200), Empty 5.4 (185/200)
+reading: met: concept layer passes purity, stability and bit-identity (#1187); stays read-only and off by default (any dashboard or behaviour wiring is its own card/PR, D1, D218)
+```
+
 ## Not done
-Fresh judging block **`6501–6700`** is allocated to `Life::PINNED` (`recruit = 2.0,
-cap = 80`, locked in `src/bin/concepts.rs` `BLOCKS`, held scripts
-`.github/judge/concepts-{run,report}.sh`, `D251`), **not yet spent** (`.github/judge/run.sh`
-and `report.sh` stay parked fail-closed on `main` per `D243` until its single judge
-run starts); dashboard wiring (#446); attaching concepts to `Apprentice` for the word
-layer (#1191, designed in `docs/words/README.md`, D249); clone belief as an extra
-input (Q88).
+Fresh judging block `6501–6700` is now **SPENT once** (`D268`, `.github/judge/{run,report}.sh`
+remain parked fail-closed on `main` per `D203`, `D243`). Still separate: growth
+dashboard wiring (`#446`); clone belief / believed-map as an extra concept input
+(second half of `Q88`); any `D1` default flip onto `Apprentice` (needs its own PR
+and Nano's OK).
