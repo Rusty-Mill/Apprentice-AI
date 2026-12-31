@@ -26,12 +26,13 @@ use crate::body::{Action, Needs, Observation, Said, Word};
 use crate::caregiver::{
     BUMP, DISCOMFORT_KEEP, DISTRESS_KEEP, DISTRESS_RISE, FEED, HURT, Remedy, hunger,
 };
-use crate::concepts::{self, Concepts};
+use crate::concepts::{self, Concepts, FIRST_STEPS, NEW_STEPS};
 use crate::dials::{BadValue, Change, Dial, Dials};
+use crate::e1::{self, companion_table};
+use crate::e3::{self, E3Mind};
 use crate::gaze::{self, TEACHER_VOICE, foveated_input, gaze_index};
 use crate::life::{Learner, Setting};
 use crate::network::Net;
-use crate::physics::{input, target};
 use crate::rng::Rng;
 use crate::sim::{Config, Event, Outcome, Sim, SimError};
 use crate::words::{self, CAT_EMPTY, CAT_FOOD, CAT_HAZARD, CAT_WALL, CATEGORIES, WORDS, Words};
@@ -1049,6 +1050,89 @@ impl From<GazeConfig> for gaze::Settings {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct E1Config {
+    pub orient_gain: f64,
+}
+
+impl Default for E1Config {
+    fn default() -> Self {
+        e1::Settings::PINNED.into()
+    }
+}
+
+impl From<e1::Settings> for E1Config {
+    fn from(s: e1::Settings) -> Self {
+        Self {
+            orient_gain: s.orient_gain,
+        }
+    }
+}
+
+impl From<E1Config> for e1::Settings {
+    fn from(c: E1Config) -> Self {
+        Self {
+            orient_gain: c.orient_gain,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct E3Config {
+    pub map_gain: f64,
+    pub word_decay: f64,
+}
+
+impl Default for E3Config {
+    fn default() -> Self {
+        e3::Settings::PINNED.into()
+    }
+}
+
+impl From<e3::Settings> for E3Config {
+    fn from(s: e3::Settings) -> Self {
+        Self {
+            map_gain: s.map_gain,
+            word_decay: s.word_decay,
+        }
+    }
+}
+
+impl From<E3Config> for e3::Settings {
+    fn from(c: E3Config) -> Self {
+        Self {
+            map_gain: c.map_gain,
+            word_decay: c.word_decay,
+        }
+    }
+}
+
+/// Complete perceptual, verbal, orienting, and map-imagery settings for [`TalkSession`] (`D275`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TalkSettings {
+    pub concepts: concepts::Settings,
+    pub words: words::Settings,
+    pub gaze: gaze::Settings,
+    pub e1: e1::Settings,
+    pub e3: e3::Settings,
+}
+
+impl TalkSettings {
+    pub const PINNED: Self = Self {
+        concepts: concepts::Settings::PINNED,
+        words: words::Settings::PINNED,
+        gaze: gaze::Settings::PINNED,
+        e1: e1::Settings::PINNED,
+        e3: e3::Settings::PINNED,
+    };
+}
+
+impl Default for TalkSettings {
+    fn default() -> Self {
+        Self::PINNED
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RecordPhase {
@@ -1080,6 +1164,10 @@ impl From<LoggedRemedy> for Remedy {
     }
 }
 
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
 /// One self-tagged JSON line in `DIR/transcript.jsonl` (`D258`, `D259`, `Q90`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -1088,10 +1176,16 @@ pub enum TranscriptRecord {
         version: u32,
         seed: u64,
         world_seed: u64,
+        #[serde(default, skip_serializing_if = "is_false")]
+        bushes: bool,
         dials: Dials,
         concepts: ConceptConfig,
         words: WordConfig,
         gaze: GazeConfig,
+        #[serde(default)]
+        e1: E1Config,
+        #[serde(default)]
+        e3: E3Config,
     },
     Heard {
         step: u64,
@@ -1099,6 +1193,8 @@ pub enum TranscriptRecord {
         voice: u8,
         word: u8,
         at: Pos,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<Target>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1178,8 +1274,11 @@ impl CareBody {
     }
 }
 
-/// Complete talk session state holding `Sim`, `Learner`, caregiver body needs,
-/// physics `Net`, foveal `Concepts`, `Words`, and transcript records (`D258`, `D259`).
+/// Complete talk session state holding `Sim`, [`E3Mind`] (driving `Learner`
+/// behind [`companion_table`] plus `(Net, foveal Concepts, Words)` and live E1
+/// directional orienting + E3 remembered-food map navigation, `D275`), caregiver
+/// body needs, and transcript records (`D258`, `D259`, `D275`).
+#[derive(Clone)]
 pub struct TalkSession {
     seed: u64,
     world_seed: u64,
@@ -1187,29 +1286,16 @@ pub struct TalkSession {
     base_config: Config,
     dials: Dials,
     sim: Sim,
-    learner: Learner,
+    mind: E3Mind,
     body: CareBody,
-    net: Net,
-    concepts: Concepts,
-    words: Words,
-    gaze_settings: gaze::Settings,
-    concept_settings: concepts::Settings,
-    word_settings: words::Settings,
+    settings: TalkSettings,
     records: Vec<TranscriptRecord>,
     ask_log: Vec<Option<String>>,
 }
 
 impl TalkSession {
     pub fn new(seed: u64, dials: Dials) -> Result<Self, TalkError> {
-        Self::with_settings(
-            seed,
-            seed,
-            Config::default(),
-            dials,
-            concepts::Settings::PINNED,
-            words::Settings::PINNED,
-            gaze::Settings::PINNED,
-        )
+        Self::with_full_settings(seed, seed, Config::default(), dials, TalkSettings::PINNED)
     }
 
     pub fn with_settings(
@@ -1221,25 +1307,66 @@ impl TalkSession {
         word_settings: words::Settings,
         gaze_settings: gaze::Settings,
     ) -> Result<Self, TalkError> {
+        Self::with_full_settings(
+            seed,
+            world_seed,
+            base_config,
+            dials,
+            TalkSettings {
+                concepts: concept_settings,
+                words: word_settings,
+                gaze: gaze_settings,
+                e1: e1::Settings::PINNED,
+                e3: e3::Settings::PINNED,
+            },
+        )
+    }
+
+    pub fn with_full_settings(
+        seed: u64,
+        world_seed: u64,
+        base_config: Config,
+        dials: Dials,
+        settings: TalkSettings,
+    ) -> Result<Self, TalkError> {
         let dials = dials.check()?;
         let world_cfg = dials.world(base_config.clone());
         let sim = Sim::new(world_cfg, world_seed)?;
-        let mut learner = dials.setting(Setting::default()).mind(seed);
-        learner.new_world();
+        let learner = dials
+            .setting(Setting::default())
+            .mind(seed)
+            .routed(companion_table());
+        let e3_life = e3::Life {
+            concepts: settings.concepts,
+            words: settings.words,
+            gaze: settings.gaze,
+            e1: settings.e1,
+            e3: settings.e3,
+            first: FIRST_STEPS,
+            new: NEW_STEPS,
+        };
+        let mut mind = E3Mind::with_learner(learner, seed, e3_life).map_err(|e| match e {
+            e3::E3Error::Sim(se) => TalkError::Sim(se),
+            e3::E3Error::Concepts(ce) => TalkError::Concepts(ce),
+            e3::E3Error::Talk(te) => te,
+            e3::E3Error::ProbeToken(s) => TalkError::Transcript(s),
+        })?;
+        mind.new_world();
         let body = CareBody::default();
-        learner.sense(body.needs(sim.energy()));
-        let net = concepts::net(seed)?;
-        let concepts = Concepts::new(concept_settings);
-        let words = Words::new(word_settings);
+        mind.sense(body.needs(sim.energy()));
 
+        let bushes = matches!(base_config.regrowth, crate::sim::Regrowth::InPlace { .. });
         let header = TranscriptRecord::Header {
             version: TRANSCRIPT_VERSION,
             seed,
             world_seed,
+            bushes,
             dials,
-            concepts: concept_settings.into(),
-            words: word_settings.into(),
-            gaze: gaze_settings.into(),
+            concepts: settings.concepts.into(),
+            words: settings.words.into(),
+            gaze: settings.gaze.into(),
+            e1: settings.e1.into(),
+            e3: settings.e3.into(),
         };
         Ok(Self {
             seed,
@@ -1248,14 +1375,9 @@ impl TalkSession {
             base_config,
             dials,
             sim,
-            learner,
+            mind,
             body,
-            net,
-            concepts,
-            words,
-            gaze_settings,
-            concept_settings,
-            word_settings,
+            settings,
             records: vec![header],
             ask_log: Vec::new(),
         })
@@ -1277,36 +1399,48 @@ impl TalkSession {
         &self.sim
     }
 
+    pub fn mind(&self) -> &E3Mind {
+        &self.mind
+    }
+
     pub fn learner(&self) -> &Learner {
-        &self.learner
+        self.mind.learner()
     }
 
     pub fn net(&self) -> &Net {
-        &self.net
+        self.mind.net()
     }
 
     pub fn concepts(&self) -> &Concepts {
-        &self.concepts
+        self.mind.concepts()
     }
 
     pub fn words(&self) -> &Words {
-        &self.words
+        self.mind.words()
     }
 
     pub fn words_mut(&mut self) -> &mut Words {
-        &mut self.words
+        self.mind.words_mut()
     }
 
     pub fn concept_settings(&self) -> concepts::Settings {
-        self.concept_settings
+        self.settings.concepts
     }
 
     pub fn word_settings(&self) -> words::Settings {
-        self.word_settings
+        self.settings.words
     }
 
     pub fn gaze_settings(&self) -> gaze::Settings {
-        self.gaze_settings
+        self.settings.gaze
+    }
+
+    pub fn e1_settings(&self) -> e1::Settings {
+        self.settings.e1
+    }
+
+    pub fn e3_settings(&self) -> e3::Settings {
+        self.settings.e3
     }
 
     pub fn records(&self) -> &[TranscriptRecord] {
@@ -1318,14 +1452,14 @@ impl TalkSession {
     }
 
     /// Switches to a new world built from `world_seed` under current [`Dials`],
-    /// firing `Learner::new_world()` and logging [`TranscriptRecord::World`] (`D244`, `D259`).
+    /// firing `E3Mind::new_world()` and logging [`TranscriptRecord::World`] (`D244`, `D259`, `D275`).
     pub fn switch_world(&mut self, world_seed: u64) -> Result<(), TalkError> {
         self.world_seed = world_seed;
         self.sim = Sim::new(self.dials.world(self.base_config.clone()), world_seed)?;
         if self.sim.t() == 0 {
-            self.learner.new_world();
+            self.mind.new_world();
         }
-        self.learner.sense(self.body.needs(self.sim.energy()));
+        self.mind.sense(self.body.needs(self.sim.energy()));
         self.records.push(TranscriptRecord::World {
             step: self.step,
             world_seed,
@@ -1339,10 +1473,11 @@ impl TalkSession {
     }
 
     fn snapshot_word_bits(&self) -> (Vec<Vec<u64>>, Vec<[u64; WORDS]>) {
-        let n_c = self.words.concepts_len();
+        let words = self.mind.words();
+        let n_c = words.concepts_len();
         let w2c = (0..WORDS)
             .map(|wi| {
-                self.words
+                words
                     .w2c_row(Word(wi as u8))
                     .iter()
                     .map(|v| v.to_bits())
@@ -1351,7 +1486,7 @@ impl TalkSession {
             .collect();
         let c2w = (0..n_c)
             .map(|ci| {
-                self.words
+                words
                     .c2w_row(ci)
                     .map_or([0u64; WORDS], |r| r.map(f64::to_bits))
             })
@@ -1360,10 +1495,11 @@ impl TalkSession {
     }
 
     fn record_link_deltas(&mut self, before: &(Vec<Vec<u64>>, Vec<[u64; WORDS]>)) {
-        let n_c = self.words.concepts_len();
+        let words = self.mind.words();
+        let n_c = words.concepts_len();
         let mut w2c_diff = Vec::new();
         for (wi, old_row) in before.0.iter().enumerate().take(WORDS) {
-            let row = self.words.w2c_row(Word(wi as u8));
+            let row = words.w2c_row(Word(wi as u8));
             for (ci, &val) in row.iter().enumerate() {
                 let old_bits = old_row.get(ci).copied().unwrap_or(0);
                 if val.to_bits() != old_bits {
@@ -1373,7 +1509,7 @@ impl TalkSession {
         }
         let mut c2w_diff = Vec::new();
         for ci in 0..n_c {
-            if let Some(row) = self.words.c2w_row(ci) {
+            if let Some(row) = words.c2w_row(ci) {
                 let old_row = before.1.get(ci);
                 for (wi, &val) in row.iter().enumerate() {
                     let old_bits = old_row.map_or(0, |r| r[wi]);
@@ -1420,7 +1556,6 @@ impl TalkSession {
             return Ok(false);
         }
 
-        let mut heard_before: Vec<Word> = Vec::new();
         let mut asked = false;
         for ev in before_events {
             match ev {
@@ -1429,9 +1564,9 @@ impl TalkSession {
                 }
                 PersonEvent::TurnDial(mut change) => {
                     change.step = self.step as usize;
-                    let turned = self
-                        .dials
-                        .turn(change, &mut self.learner, Some(&mut self.sim))?;
+                    let turned =
+                        self.dials
+                            .turn(change, self.mind.learner_mut(), Some(&mut self.sim))?;
                     self.records.push(TranscriptRecord::Dial {
                         step: self.step,
                         phase: RecordPhase::Before,
@@ -1443,8 +1578,8 @@ impl TalkSession {
                 }
                 PersonEvent::Remedy(remedy) => {
                     self.apply_remedy(RecordPhase::Before, remedy, None);
-                    self.learner.sense(self.body.needs(self.sim.energy()));
-                    self.learner.tended();
+                    self.mind.sense(self.body.needs(self.sim.energy()));
+                    self.mind.tended();
                 }
                 PersonEvent::Utterance {
                     target,
@@ -1455,20 +1590,20 @@ impl TalkSession {
                     let obs_now = self.sim.observe();
                     let world_at = target.resolve(&self.sim, &obs_now);
                     let rel = self.wake_relative(world_at);
-                    self.learner.hear(
-                        rel,
+                    self.mind.hear_target(
+                        target,
                         Said {
                             voice: TEACHER_VOICE,
                             word,
                         },
                     );
-                    heard_before.push(word);
                     self.records.push(TranscriptRecord::Heard {
                         step: self.step,
                         phase: RecordPhase::Before,
                         voice: TEACHER_VOICE.0,
                         word: word.0,
                         at: rel,
+                        target: Some(target),
                         token,
                         text,
                     });
@@ -1480,19 +1615,18 @@ impl TalkSession {
         }
 
         let obs = self.sim.observe();
-        let (g_slot, _) = gaze_index(&obs.view);
-        let g_delta = Observation::view_delta(g_slot);
-        let x_fov = foveated_input(
-            &obs.view,
-            g_delta,
-            self.gaze_settings.focus,
-            self.gaze_settings.surround,
-        );
-        let h_fov = self.net.hidden(&x_fov);
-
         if asked {
-            let c_near = self.concepts.nearest(&h_fov);
-            let chosen = c_near.and_then(|c| self.words.produce_concept(c));
+            let (g_slot, _) = gaze_index(&obs.view);
+            let g_delta = Observation::view_delta(g_slot);
+            let x_fov = foveated_input(
+                &obs.view,
+                g_delta,
+                self.settings.gaze.focus,
+                self.settings.gaze.surround,
+            );
+            let h_fov = self.mind.net().hidden(&x_fov);
+            let c_near = self.mind.concepts().nearest(&h_fov);
+            let chosen = c_near.and_then(|c| self.mind.words().produce_concept(c));
             let reply = if let Some(w) = chosen
                 && let Some(phrased) = person.render_ask(w)?
             {
@@ -1508,26 +1642,18 @@ impl TalkSession {
             self.ask_log.push(reply);
         }
 
-        let winner = self.concepts.win(&h_fov, self.step);
-        let n_concepts = self.concepts.list().len();
         let before_bits = self.snapshot_word_bits();
-        if heard_before.is_empty() {
-            self.words.step(winner, n_concepts, None);
-        } else {
-            for w in heard_before {
-                self.words.step(winner, n_concepts, Some(w));
-            }
-        }
+        let action = self.mind.act(&obs);
+        let (g_slot, winner) = self.mind.last_gaze_concept();
+        let n_concepts = self.mind.concepts().list().len();
 
-        let action = self.learner.act(&obs);
-        let x_phys = input(&obs, action);
         let mut outcome = self.sim.step(action);
         let cried = matches!(action, Action::Cry(_));
         self.body.feel(outcome.event, cried);
 
         let after_events = person.after_step(self.step, &self.sim, &outcome)?;
         let mut tended_after = false;
-        let mut heard_after: Vec<Word> = Vec::new();
+        let mut taught_after: Vec<Word> = Vec::new();
         for ev in after_events {
             match ev {
                 PersonEvent::Remedy(remedy) => {
@@ -1536,9 +1662,9 @@ impl TalkSession {
                 }
                 PersonEvent::TurnDial(mut change) => {
                     change.step = self.step as usize;
-                    let turned = self
-                        .dials
-                        .turn(change, &mut self.learner, Some(&mut self.sim))?;
+                    let turned =
+                        self.dials
+                            .turn(change, self.mind.learner_mut(), Some(&mut self.sim))?;
                     self.records.push(TranscriptRecord::Dial {
                         step: self.step,
                         phase: RecordPhase::After,
@@ -1557,20 +1683,27 @@ impl TalkSession {
                     let obs_after = self.sim.observe();
                     let world_at = target.resolve(&self.sim, &obs_after);
                     let rel = self.wake_relative(world_at);
-                    self.learner.hear(
-                        rel,
-                        Said {
-                            voice: TEACHER_VOICE,
-                            word,
-                        },
-                    );
-                    heard_after.push(word);
+                    match target {
+                        Target::Here => {
+                            self.mind.hear_target(
+                                Target::Here,
+                                Said {
+                                    voice: TEACHER_VOICE,
+                                    word,
+                                },
+                            );
+                        }
+                        Target::Gaze | Target::Offset { .. } => {
+                            taught_after.push(word);
+                        }
+                    }
                     self.records.push(TranscriptRecord::Heard {
                         step: self.step,
                         phase: RecordPhase::After,
                         voice: TEACHER_VOICE.0,
                         word: word.0,
                         at: rel,
+                        target: Some(target),
                         token,
                         text,
                     });
@@ -1582,20 +1715,19 @@ impl TalkSession {
             }
         }
 
-        for w in heard_after {
-            self.words.step(winner, n_concepts, Some(w));
+        for w in taught_after {
+            self.mind.words_mut().step(winner, n_concepts, Some(w));
         }
 
-        self.learner.sense(self.body.needs(self.sim.energy()));
-        self.learner.feel(&outcome);
+        self.mind.sense(self.body.needs(self.sim.energy()));
+        self.mind.feel(&outcome);
         if tended_after {
-            self.learner.tended();
+            self.mind.tended();
         }
 
         if !outcome.slept {
             let next_obs = self.sim.observe();
-            let change = f64::from(outcome.energy) - f64::from(obs.energy);
-            self.net.learn(&x_phys, &target(&next_obs, change));
+            self.mind.learn_physics(&obs, action, &outcome, &next_obs);
         }
 
         self.record_link_deltas(&before_bits);
@@ -1644,8 +1776,9 @@ impl TalkSession {
         Ok(())
     }
 
-    /// Exact IEEE-754 bit-for-bit mind state equivalence check (`Q90`, `D259`).
+    /// Exact IEEE-754 bit-for-bit mind state equivalence check (`Q90`, `D259`, `D275`).
     pub fn matches_mind_bits(&self, other: &Self) -> bool {
+        let goal_bits = |g: Option<(Word, f64)>| g.map(|(w, tr)| (w, tr.to_bits()));
         if self.seed != other.seed
             || self.world_seed != other.world_seed
             || self.step != other.step
@@ -1653,16 +1786,17 @@ impl TalkSession {
             || self.sim != other.sim
             || self.body.discomfort.to_bits() != other.body.discomfort.to_bits()
             || self.body.distress.to_bits() != other.body.distress.to_bits()
-            || self.learner.place() != other.learner.place()
-            || self.learner.surprise().to_bits() != other.learner.surprise().to_bits()
+            || self.mind.place() != other.mind.place()
+            || self.mind.surprise().to_bits() != other.mind.surprise().to_bits()
+            || goal_bits(self.mind.active_goal()) != goal_bits(other.mind.active_goal())
         {
             return false;
         }
-        if !same_f64_bits(&self.net.params(), &other.net.params()) {
+        if !same_f64_bits(&self.mind.net().params(), &other.mind.net().params()) {
             return false;
         }
-        let cl_a = self.concepts.list();
-        let cl_b = other.concepts.list();
+        let cl_a = self.mind.concepts().list();
+        let cl_b = other.mind.concepts().list();
         if cl_a.len() != cl_b.len()
             || !cl_a.iter().zip(cl_b).all(|(a, b)| {
                 a.wins == b.wins
@@ -1673,8 +1807,8 @@ impl TalkSession {
         {
             return false;
         }
-        if self.words.heard_order() != other.words.heard_order()
-            || self.words.concepts_len() != other.words.concepts_len()
+        if self.mind.words().heard_order() != other.mind.words().heard_order()
+            || self.mind.words().concepts_len() != other.mind.words().concepts_len()
             || self.snapshot_word_bits() != other.snapshot_word_bits()
         {
             return false;
@@ -1682,7 +1816,7 @@ impl TalkSession {
         for dy in -5..=5 {
             for dx in -5..=5 {
                 let p = Pos { x: dx, y: dy };
-                if self.learner.believes(p) != other.learner.believes(p) {
+                if self.mind.believes(p) != other.mind.believes(p) {
                     return false;
                 }
             }
@@ -1713,10 +1847,13 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
         version,
         seed,
         world_seed,
+        bushes,
         dials,
         concepts,
         words,
         gaze,
+        e1,
+        e3,
     }) = records.first().cloned()
     else {
         return Err(TalkError::Transcript(
@@ -1757,18 +1894,26 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
         }
     }
 
-    let mut session = TalkSession::with_settings(
+    let base_config = if bushes {
+        crate::life::bushes()
+    } else {
+        Config::default()
+    };
+    let mut session = TalkSession::with_full_settings(
         seed,
         world_seed,
-        Config::default(),
+        base_config,
         dials,
-        concepts.into(),
-        words.into(),
-        gaze.into(),
+        TalkSettings {
+            concepts: concepts.into(),
+            words: words.into(),
+            gaze: gaze.into(),
+            e1: e1.into(),
+            e3: e3.into(),
+        },
     )?;
 
     for s in 0..total_steps {
-        let mut heard_before: Vec<Word> = Vec::new();
         if let Some(evs) = by_step_before.remove(&s) {
             for ev in evs {
                 match ev {
@@ -1783,7 +1928,7 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
                         };
                         let turned = session.dials.turn(
                             change,
-                            &mut session.learner,
+                            session.mind.learner_mut(),
                             Some(&mut session.sim),
                         )?;
                         session.records.push(TranscriptRecord::Dial {
@@ -1798,30 +1943,34 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
                     TranscriptRecord::Remedy { remedy, .. } => {
                         let r: Remedy = remedy.into();
                         session.apply_remedy(RecordPhase::Before, r, None);
-                        session
-                            .learner
-                            .sense(session.body.needs(session.sim.energy()));
-                        session.learner.tended();
+                        session.mind.sense(session.body.needs(session.sim.energy()));
+                        session.mind.tended();
                     }
                     TranscriptRecord::Heard {
-                        voice, word, at, ..
+                        voice,
+                        word,
+                        at,
+                        target,
+                        ..
                     } => {
-                        // Replay reads ONLY (voice, word, at) — token & text are ignored (`D146`, `Q90`).
+                        // Replay reads ONLY (voice, word, at, target) — token & text are ignored (`D146`, `Q90`, `D275`).
                         let w = Word(word);
-                        session.learner.hear(
-                            at,
-                            Said {
-                                voice: crate::body::Voice(voice),
-                                word: w,
-                            },
-                        );
-                        heard_before.push(w);
+                        let said = Said {
+                            voice: crate::body::Voice(voice),
+                            word: w,
+                        };
+                        if let Some(tgt) = target {
+                            session.mind.hear_target(tgt, said);
+                        } else {
+                            session.mind.hear(at, said);
+                        }
                         session.records.push(TranscriptRecord::Heard {
                             step: s,
                             phase: RecordPhase::Before,
                             voice,
                             word,
                             at,
+                            target,
                             token: None,
                             text: None,
                         });
@@ -1832,35 +1981,17 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
         }
 
         let obs = session.sim.observe();
-        let (g_slot, _) = gaze_index(&obs.view);
-        let g_delta = Observation::view_delta(g_slot);
-        let x_fov = foveated_input(
-            &obs.view,
-            g_delta,
-            session.gaze_settings.focus,
-            session.gaze_settings.surround,
-        );
-        let h_fov = session.net.hidden(&x_fov);
-        let winner = session.concepts.win(&h_fov, s);
-        let n_concepts = session.concepts.list().len();
         let before_bits = session.snapshot_word_bits();
+        let action = session.mind.act(&obs);
+        let (g_slot, winner) = session.mind.last_gaze_concept();
+        let n_concepts = session.mind.concepts().list().len();
 
-        if heard_before.is_empty() {
-            session.words.step(winner, n_concepts, None);
-        } else {
-            for w in heard_before {
-                session.words.step(winner, n_concepts, Some(w));
-            }
-        }
-
-        let action = session.learner.act(&obs);
-        let x_phys = input(&obs, action);
         let mut outcome = session.sim.step(action);
         let cried = matches!(action, Action::Cry(_));
         session.body.feel(outcome.event, cried);
 
         let mut tended_after = false;
-        let mut heard_after: Vec<Word> = Vec::new();
+        let mut taught_after: Vec<Word> = Vec::new();
         if let Some(evs) = by_step_after.remove(&s) {
             for ev in evs {
                 match ev {
@@ -1877,7 +2008,7 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
                         };
                         let turned = session.dials.turn(
                             change,
-                            &mut session.learner,
+                            session.mind.learner_mut(),
                             Some(&mut session.sim),
                         )?;
                         session.records.push(TranscriptRecord::Dial {
@@ -1890,23 +2021,38 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
                         });
                     }
                     TranscriptRecord::Heard {
-                        voice, word, at, ..
+                        voice,
+                        word,
+                        at,
+                        target,
+                        ..
                     } => {
                         let w = Word(word);
-                        session.learner.hear(
-                            at,
-                            Said {
-                                voice: crate::body::Voice(voice),
-                                word: w,
-                            },
-                        );
-                        heard_after.push(w);
+                        let eff_target = target.unwrap_or_else(|| {
+                            let obs_after = session.sim.observe();
+                            if at == obs_after.offset {
+                                Target::Here
+                            } else {
+                                Target::Gaze
+                            }
+                        });
+                        match eff_target {
+                            Target::Here => session.mind.hear_target(
+                                Target::Here,
+                                Said {
+                                    voice: crate::body::Voice(voice),
+                                    word: w,
+                                },
+                            ),
+                            Target::Gaze | Target::Offset { .. } => taught_after.push(w),
+                        }
                         session.records.push(TranscriptRecord::Heard {
                             step: s,
                             phase: RecordPhase::After,
                             voice,
                             word,
                             at,
+                            target,
                             token: None,
                             text: None,
                         });
@@ -1916,22 +2062,21 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
             }
         }
 
-        for w in heard_after {
-            session.words.step(winner, n_concepts, Some(w));
+        for w in taught_after {
+            session.mind.words_mut().step(winner, n_concepts, Some(w));
         }
 
-        session
-            .learner
-            .sense(session.body.needs(session.sim.energy()));
-        session.learner.feel(&outcome);
+        session.mind.sense(session.body.needs(session.sim.energy()));
+        session.mind.feel(&outcome);
         if tended_after {
-            session.learner.tended();
+            session.mind.tended();
         }
 
         if !outcome.slept {
             let next_obs = session.sim.observe();
-            let change = f64::from(outcome.energy) - f64::from(obs.energy);
-            session.net.learn(&x_phys, &target(&next_obs, change));
+            session
+                .mind
+                .learn_physics(&obs, action, &outcome, &next_obs);
         }
 
         session.record_link_deltas(&before_bits);
@@ -2030,7 +2175,7 @@ mod tests {
         w2_views: &[[Cell; 9]],
         seed: u64,
     ) -> (f64, f64) {
-        let gs = session.gaze_settings;
+        let gs = session.gaze_settings();
         let mut rng = Rng::new(seed ^ 0x5432_1111);
         let mut comp_cats = [None; CATEGORIES];
         let mut prod_cats = [None; CATEGORIES];
@@ -2049,22 +2194,22 @@ mod tests {
                 if !targets.is_empty() && !distracts.is_empty() {
                     let dt = targets[rng.below(targets.len())];
                     let dd = distracts[rng.below(distracts.len())];
-                    let ht = session.net.hidden(&foveated_input(
+                    let ht = session.net().hidden(&foveated_input(
                         view,
                         Dir::ALL[dt].delta(),
                         gs.focus,
                         gs.surround,
                     ));
-                    let hd = session.net.hidden(&foveated_input(
+                    let hd = session.net().hidden(&foveated_input(
                         view,
                         Dir::ALL[dd].delta(),
                         gs.focus,
                         gs.surround,
                     ));
-                    let ct = session.concepts.nearest(&ht).unwrap_or(0);
-                    let cd = session.concepts.nearest(&hd).unwrap_or(0);
-                    let a = session.words.match_concept(vocab[k], ct);
-                    let b = session.words.match_concept(vocab[k], cd);
+                    let ct = session.concepts().nearest(&ht).unwrap_or(0);
+                    let cd = session.concepts().nearest(&hd).unwrap_or(0);
+                    let a = session.words().match_concept(vocab[k], ct);
+                    let b = session.words().match_concept(vocab[k], cd);
                     comp_hits += if (a - b).abs() <= 1e-12 {
                         0.5
                     } else if a > b {
@@ -2077,14 +2222,14 @@ mod tests {
 
                 let (g_slot, _) = gaze_index(view);
                 if cell_category(view[g_slot]) == k {
-                    let hf = session.net.hidden(&foveated_input(
+                    let hf = session.net().hidden(&foveated_input(
                         view,
                         Observation::view_delta(g_slot),
                         gs.focus,
                         gs.surround,
                     ));
-                    let cf = session.concepts.nearest(&hf).unwrap_or(0);
-                    if session.words.produce_concept(cf) == Some(vocab[k]) {
+                    let cf = session.concepts().nearest(&hf).unwrap_or(0);
+                    if session.words().produce_concept(cf) == Some(vocab[k]) {
                         prod_hits += 1;
                     }
                     prod_n += 1;
@@ -2292,8 +2437,9 @@ Watch the hazard!
         }
         assert!(live.step() > 30);
 
-        // Verify changed-only links contract: silent steps produce no `Links` record,
-        // and only spoken steps (4 spoken steps in `script`) emit `Links`.
+        // Verify changed-only links contract: silent steps and unpointed `:here`
+        // comprehension queries (`D260`, `D261`, `D275`) mutate zero `Words` weights,
+        // so only the 3 pointed teaching utterances emit `Links` records.
         let link_records: Vec<_> = live
             .records()
             .iter()
@@ -2304,8 +2450,8 @@ Watch the hazard!
             .collect();
         assert_eq!(
             link_records.len(),
-            4,
-            "expected Links records only on the 4 spoken steps, got {link_records:?}"
+            3,
+            "expected Links records only on the 3 pointed teaching steps, got {link_records:?}"
         );
         assert!(
             link_records.iter().all(|&(_, w, c)| w > 0 || c > 0),
@@ -2323,7 +2469,202 @@ Watch the hazard!
 
         assert!(
             live.matches_mind_bits(&replayed),
-            "replayed session must rebuild Sim, Learner, Net, Concepts, and Words bit-for-bit"
+            "replayed session must rebuild Sim, E3Mind, Net, Concepts, and Words bit-for-bit"
         );
+    }
+
+    /// T6: Live `TalkSession` (`E3Mind`, `D275`) executes E1 in-view directional
+    /// comprehension and E3 out-of-view remembered-food navigation on `:here <text>`
+    /// queries (including after a `D239` translator swap) and replays bit-for-bit.
+    #[test]
+    fn t6_live_talk_session_executes_e1_orienting_e3_map_navigation_and_replays_bit_for_bit() {
+        let seed = 101u64;
+        let translator_a = LexicalTranslator::with_template("there is {word}");
+        let translator_b = LexicalTranslator::with_template("it is {word}");
+        let mut table = WordTable::new();
+        let mut session = TalkSession::with_full_settings(
+            seed,
+            seed,
+            crate::life::bushes(),
+            Dials::default(),
+            TalkSettings::PINNED,
+        )
+        .unwrap();
+
+        let phrases_a = [
+            "Look at the food!",
+            "That is a wall.",
+            "Watch out for the hazard!",
+            "Here is empty.",
+        ];
+        let mut scripted = ScriptedPerson::new(seed, gaze::Settings::PINNED.uniform_rate);
+        let mut teach_lines = String::new();
+        for _ in 0..800 {
+            let obs = session.sim().observe();
+            let line = match scripted.decide_speech(&obs.view) {
+                Some((cat, _)) => phrases_a[cat],
+                None => ":step",
+            };
+            teach_lines.clear();
+            teach_lines.push_str(line);
+            teach_lines.push('\n');
+            let mut p = LivePerson::new(
+                Cursor::new(teach_lines.as_bytes()),
+                &translator_a,
+                &mut table,
+            );
+            session.step_with(&mut p).unwrap();
+        }
+
+        // 1. Live E1 directional comprehension through swapped Translator B (`:here`).
+        let food_w = table
+            .lookup(&translate_in(&translator_b, "please go to the food").unwrap()[0])
+            .unwrap();
+        let empty_w = table
+            .lookup(&translate_in(&translator_b, "now walk toward empty").unwrap()[0])
+            .unwrap();
+
+        let mut view = [Cell::Wall; 9];
+        view[Observation::CENTER] = Cell::Empty;
+        view[1] = Cell::Food; // North
+        view[7] = Cell::Empty; // South
+        let probe_obs = Observation {
+            view,
+            energy: 80,
+            offset: Pos { x: 500, y: 500 },
+            warmth: 0,
+        };
+        let mut m_food = session.mind().clone();
+        m_food.new_world();
+        // Seed 1 known belief so E3Mind's `has_known` gate is active as in live sessions.
+        let _ = m_food.act(&Observation {
+            view: [Cell::Empty; 9],
+            energy: 80,
+            offset: Pos { x: 480, y: 480 },
+            warmth: 0,
+        });
+        let mut m_empty = m_food.clone();
+        m_food.hear_target(
+            Target::Here,
+            Said {
+                voice: TEACHER_VOICE,
+                word: food_w,
+            },
+        );
+        m_empty.hear_target(
+            Target::Here,
+            Said {
+                voice: TEACHER_VOICE,
+                word: empty_w,
+            },
+        );
+        assert_eq!(m_food.act(&probe_obs), Action::Move(Dir::North));
+        assert_eq!(m_empty.act(&probe_obs), Action::Move(Dir::South));
+
+        // 2. Live E3 out-of-view remembered-food navigation in `TalkSession` (`D275`):
+        //    advance until food is out of view (`!obs.view.contains(&Cell::Food)`) while
+        //    remembered on `Memory`'s map with positive `map_bonuses_for(food_w, 1.0)` and
+        //    compare `:here please go to the food` (via swapped Translator B) against silent
+        //    `:step 40` on cloned live sessions.
+        let reach_food_steps = |s: &mut TalkSession, tbl_ref: &WordTable, script: &[u8]| -> usize {
+            let mut tbl = tbl_ref.clone();
+            let mut p = LivePerson::new(Cursor::new(script), &translator_b, &mut tbl);
+            let mut steps = 0usize;
+            for k in 1..=40usize {
+                steps = k;
+                if !s.step_with(&mut p).unwrap() {
+                    break;
+                }
+                let last = s.records().last().unwrap();
+                let slept = matches!(last, TranscriptRecord::Step { slept: true, .. });
+                let ate = matches!(
+                    last,
+                    TranscriptRecord::Step {
+                        event: Event::Ate,
+                        slept: false,
+                        ..
+                    }
+                );
+                if !slept && (ate || s.sim().observe().here() == Cell::Food) {
+                    return k;
+                }
+            }
+            steps.max(40)
+        };
+        let mut found_e3_advantage = false;
+        for _ in 0..300 {
+            let obs = session.sim().observe();
+            if !obs.view.contains(&Cell::Food)
+                && !session.mind().map_bonuses_for(food_w, 1.0).is_empty()
+            {
+                let mut silent_s = session.clone();
+                let mut guided_s = session.clone();
+                let silent_steps = reach_food_steps(&mut silent_s, &table, b":step 40\n:quit\n");
+                let guided_steps = reach_food_steps(
+                    &mut guided_s,
+                    &table,
+                    b":here please go to the food\n:step 39\n:quit\n",
+                );
+                if guided_steps < silent_steps {
+                    found_e3_advantage = true;
+                    break;
+                }
+            }
+            let line = match scripted.decide_speech(&obs.view) {
+                Some((cat, _)) => phrases_a[cat],
+                None => ":step",
+            };
+            teach_lines.clear();
+            teach_lines.push_str(line);
+            teach_lines.push('\n');
+            let mut p = LivePerson::new(
+                Cursor::new(teach_lines.as_bytes()),
+                &translator_a,
+                &mut table,
+            );
+            session.step_with(&mut p).unwrap();
+        }
+        assert!(
+            found_e3_advantage,
+            "expected live E3 `:here please go to the food` to reach remembered out-of-view food faster than silent `:step 40`"
+        );
+
+        // 3. Live `:here` query in `TalkSession` sets `active_goal` with zero `Links` mutation,
+        //    and `replay_session` (plus v1 header deserialization) rebuilds `E3Mind` bit-for-bit.
+        let links_before = session
+            .records()
+            .iter()
+            .filter(|r| matches!(r, TranscriptRecord::Links { .. }))
+            .count();
+        {
+            let mut p = LivePerson::new(
+                Cursor::new(b":here please go to the food\n:step 2\n:quit\n"),
+                &translator_b,
+                &mut table,
+            );
+            session.run_steps(&mut p, 10).unwrap();
+        }
+        let links_after = session
+            .records()
+            .iter()
+            .filter(|r| matches!(r, TranscriptRecord::Links { .. }))
+            .count();
+        assert_eq!(
+            links_before, links_after,
+            ":here query must not mutate Words links"
+        );
+
+        let mut jsonl = String::new();
+        for rec in session.records() {
+            jsonl.push_str(&serde_json::to_string(rec).unwrap());
+            jsonl.push('\n');
+        }
+        let replayed = replay_transcript_str(&jsonl).unwrap();
+        assert!(session.matches_mind_bits(&replayed));
+
+        // Verify backwards-compatible v1 header (without `e1`/`e3` keys) deserializes cleanly.
+        let v1_header = r#"{"kind":"header","version":1,"seed":101,"world_seed":101,"dials":{},"concepts":{"recruit":2.0,"cap":80},"words":{"rate":0.05,"decay":0.0,"contrast":1.0},"gaze":{"uniform_rate":0.25,"focus":3.0,"surround":0.0}}"#;
+        let parsed: TranscriptRecord = serde_json::from_str(v1_header).unwrap();
+        assert!(matches!(parsed, TranscriptRecord::Header { .. }));
     }
 }

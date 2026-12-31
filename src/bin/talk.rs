@@ -23,14 +23,15 @@ usage: talk [--seed N] [--steps N] [--llm-cmd CMD] [--template T] [--dials FILE]
 
 Live mode (default --seed 101, spent): reads lines from stdin through a
 stateless local Translator + harness WordTable into caregiver Voice(0), drives
-Learner + (Net, foveal Concepts, Words), and writes DIR/transcript.jsonl
-(default runs/talk). Commands: plain text (shared-attention gaze), :at DX DY
-<text>, :here <text>, :step [N], :feed, :soothe, :dial <name> <val>, :world
-<seed>, :ask, :quit.
+E3Mind (Learner behind companion_table + Net, foveal Concepts, Words, live E1
+in-view orienting, and live E3 remembered-food map navigation, D275), and
+writes DIR/transcript.jsonl (default runs/talk). Commands: plain text
+(shared-attention gaze), :at DX DY <text>, :here <text>, :step [N], :feed,
+:soothe, :dial <name> <val>, :world <seed>, :ask, :quit.
 
-Replay mode (--replay FILE): rebuilds Sim, Learner, Net, Concepts, and Words
+Replay mode (--replay FILE): rebuilds Sim, E3Mind, Net, Concepts, and Words
 from FILE's authoritative outside-input records with no Translator attached
-(Q90, D258, D259).";
+(Q90, D258, D259, D275).";
 
 #[derive(Debug, PartialEq)]
 enum Mode {
