@@ -11,13 +11,14 @@ use apprentice::walls::{Life, Marks, Walled, live_seeds};
 const USAGE: &str = "\
 usage: walls [--from SEED] [--seeds N] [--turning S] [--walking S] [--walls S]
              [--clones C] [--recruit R] [--persist P] [--jitter J] [--cap N]
-             [--trace DECAY [--floor F]] [--out DIR]
+             [--trace DECAY [--floor F] [--skip-flat]] [--out DIR]
        walls --merge DIR --from F --seeds 200
 
 Seeds FROM..FROM+N-1 (default 101..102, smoke; tune on --from 201 --seeds 10).
-Prints each seed, then the marks. A reading is printed only for the judging
-blocks 3501..3700 (pinned life, spent), 5501..5700 (--cap 100, D217, spent),
-and 5701..5900 (--cap 100 --trace 1.0 --floor 0.0001, D247/D250, allocated).";
+Prints each seed, then the marks. Historical judging blocks 3501..3700 (D160),
+5501..5700 (D225), and 5701..5900 (D267) are SPENT and locked fail-closed
+against live re-simulation (D14, D281); a reading is printed only on an active
+allocated 200-seed judging block.";
 
 const PASS_ONE: f64 = 0.95;
 const PASS_TWO: f64 = 0.90;
@@ -25,25 +26,51 @@ const PASS_LONG: f64 = 0.90;
 const PASS_SHARE: f64 = 0.95;
 /// Marks 3 and 4: largest drop that counts as held.
 const HELD_DROP: f64 = 0.05;
-/// Judging blocks, each judged once, with the only life it runs: 3501-3700
-/// the pinned life (D108, D159, spent); 5501-5700 the capped candidate (D217,
-/// D225, spent); 5701-5900 the traced candidate (D247, D250, allocated).
-const BLOCKS: [(std::ops::RangeInclusive<u64>, Life); 3] = [
-    (3501..=3700, Life::PINNED),
-    (5501..=5700, Life::CAPPED),
-    (5701..=5900, Life::TRACED),
+/// Historical judging blocks already SPENT once: live simulation touching any
+/// seed in these ranges fails closed so a post-verdict follow-up cannot
+/// re-simulate a spent block (D13, D14, D160, D225, D267, D281).
+const SPENT_BLOCKS: &[(std::ops::RangeInclusive<u64>, Life, &str)] = &[
+    (3501..=3700, Life::PINNED, "D159, D160, run 48145421441"),
+    (5501..=5700, Life::CAPPED, "D217, D225, run 51085080595"),
+    (5701..=5900, Life::TRACED, "D250, D267, run 52914987443"),
 ];
 
-/// Index of the block `seeds` touch, if any.
+/// Active allocated 200-seed judging blocks, each locked to its candidate life.
+const BLOCKS: &[(std::ops::RangeInclusive<u64>, Life)] = &[];
+
+/// Index of the active allocated block `seeds` touch, if any.
 fn block_of(seeds: &[u64]) -> Option<usize> {
     BLOCKS
         .iter()
         .position(|(r, _)| seeds.iter().any(|s| r.contains(s)))
 }
 
-/// Every judging block `seeds` touch must be run with its own life, so a range
-/// that spans two blocks cannot spend one of them under the other's life.
-fn check_blocks(seeds: &[u64], life: &Life) -> Result<(), String> {
+fn check_spent_live(seeds: &[u64]) -> Result<(), String> {
+    if let Some((r, _, why)) = SPENT_BLOCKS
+        .iter()
+        .find(|(r, _, _)| seeds.iter().any(|s| r.contains(s)))
+    {
+        return Err(format!(
+            "judging block {r:?} is already spent ({why}); follow-up runs require a newly allocated fresh block (D13, D14, D281)"
+        ));
+    }
+    Ok(())
+}
+
+/// Every judging block `seeds` touch (active or historical `--merge`) must match
+/// its own pinned life, so a range spanning two blocks or passing wrong overrides fails closed.
+fn check_blocks(seeds: &[u64], life: &Life, is_merge: bool) -> Result<(), String> {
+    if !is_merge {
+        check_spent_live(seeds)?;
+    }
+    if let Some((r, l, _)) = SPENT_BLOCKS
+        .iter()
+        .find(|(r, l, _)| seeds.iter().any(|s| r.contains(s)) && life != l)
+    {
+        return Err(format!(
+            "spent judging block {r:?} matches only its historical life {l:?} (D159, D217, D247, D267)"
+        ));
+    }
     let wrong = BLOCKS
         .iter()
         .find(|(r, l)| seeds.iter().any(|s| r.contains(s)) && life != l);
@@ -68,9 +95,14 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let (mut from, mut n) = (101_u64, 2_u64);
     let mut life = Life::PINNED;
     let (mut trace_decay, mut trace_floor): (Option<f64>, Option<f64>) = (None, None);
+    let mut skip_flat = false;
     let (mut out, mut merge) = (None, None);
     let mut it = args.iter();
     while let Some(flag) = it.next() {
+        if flag == "--skip-flat" {
+            skip_flat = true;
+            continue;
+        }
         let value = it.next().ok_or(format!("{flag} needs a value"))?;
         let bad = || format!("bad value for {flag}: {value}");
         match flag.as_str() {
@@ -94,6 +126,9 @@ fn parse(args: &[String]) -> Result<Args, String> {
     if trace_floor.is_some() && trace_decay.is_none() {
         return Err("--floor requires --trace".into());
     }
+    if skip_flat && trace_decay.is_none() {
+        return Err("--skip-flat requires --trace".into());
+    }
     if let Some(decay) = trace_decay {
         if !decay.is_finite() || !(0.0..=1.0).contains(&decay) {
             return Err("--trace decay must be finite and in 0.0..=1.0".into());
@@ -102,13 +137,17 @@ fn parse(args: &[String]) -> Result<Args, String> {
         if !floor.is_finite() || floor < 0.0 {
             return Err("--floor must be finite and >= 0.0".into());
         }
-        life.trace = Some(Trace { decay, floor });
+        life.trace = Some(Trace {
+            decay,
+            floor,
+            skip_flat,
+        });
     }
     if life.clones == 0 || n == 0 {
         return Err("--clones and --seeds must be at least 1".into());
     }
     let seeds: Vec<u64> = (from..from + n).collect();
-    check_blocks(&seeds, &life)?;
+    check_blocks(&seeds, &life, merge.is_some())?;
     Ok(Args {
         seeds,
         life,
@@ -360,16 +399,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_range_spanning_two_blocks_is_checked_against_both() {
+    fn a_range_spanning_two_blocks_and_live_spent_blocks_fail_closed() {
         let span: Vec<u64> = (3501..5701).collect();
-        assert!(check_blocks(&span, &Life::PINNED).is_err());
-        assert!(check_blocks(&span, &Life::CAPPED).is_err());
+        assert!(check_blocks(&span, &Life::PINNED, true).is_err());
+        assert!(check_blocks(&span, &Life::CAPPED, true).is_err());
         let span_traced: Vec<u64> = (5690..=5710).collect();
-        assert!(check_blocks(&span_traced, &Life::CAPPED).is_err());
-        assert!(check_blocks(&span_traced, &Life::TRACED).is_err());
-        assert!(check_blocks(&[5501, 5502], &Life::CAPPED).is_ok());
-        assert!(check_blocks(&[5701, 5702], &Life::TRACED).is_ok());
-        assert!(check_blocks(&[101, 102], &Life::PINNED).is_ok());
+        assert!(check_blocks(&span_traced, &Life::CAPPED, true).is_err());
+        assert!(check_blocks(&span_traced, &Life::TRACED, true).is_err());
+        // Live runs (`is_merge = false`) on spent blocks fail closed even with matching Life!
+        assert!(check_blocks(&[3501, 3502], &Life::PINNED, false).is_err());
+        assert!(check_blocks(&[5501, 5502], &Life::CAPPED, false).is_err());
+        assert!(check_blocks(&[5701, 5702], &Life::TRACED, false).is_err());
+        // Offline `--merge` (`is_merge = true`) validates historical Life pin.
+        assert!(check_blocks(&[5501, 5502], &Life::CAPPED, true).is_ok());
+        assert!(check_blocks(&[5701, 5702], &Life::TRACED, true).is_ok());
+        assert!(check_blocks(&[101, 102], &Life::PINNED, false).is_ok());
     }
 
     fn args(list: &[&str]) -> Vec<String> {
@@ -377,62 +421,50 @@ mod tests {
     }
 
     #[test]
-    fn judging_block_refuses_overrides() {
-        let bad = parse(&args(&[
-            "--from", "3501", "--seeds", "200", "--walls", "2000000",
-        ]));
-        assert!(bad.is_err());
-        let edge = parse(&args(&["--from", "3700", "--seeds", "1", "--clones", "8"]));
-        assert!(edge.is_err());
-    }
-
-    #[test]
-    fn capped_block_runs_only_the_capped_life() {
-        assert!(parse(&args(&["--from", "5501", "--seeds", "25"])).is_err());
-        let ok = parse(&args(&["--from", "5501", "--seeds", "25", "--cap", "100"])).unwrap();
-        assert_eq!(ok.life, Life::CAPPED);
-        assert!(parse(&args(&["--from", "3501", "--seeds", "25", "--cap", "100"])).is_err());
+    fn spent_judging_blocks_refuse_live_reruns_and_wrong_merge_overrides() {
         assert!(
-            parse(&args(&[
-                "--from", "5501", "--seeds", "25", "--cap", "100", "--trace", "1.0"
-            ]))
-            .is_err(),
-            "spent 5501..=5700 block must refuse --trace overrides"
+            parse(&args(&["--from", "3501", "--seeds", "200"])).is_err(),
+            "spent 3501..=3700 must refuse live rerun"
         );
         assert!(
             parse(&args(&[
-                "--from", "3501", "--seeds", "25", "--trace", "1.0"
-            ]))
-            .is_err(),
-            "spent 3501..=3700 block must refuse --trace overrides"
-        );
-        assert!(
-            parse(&args(&["--from", "5701", "--seeds", "25"])).is_err(),
-            "allocated 5701..=5900 block must refuse Life::PINNED"
-        );
-        assert!(
-            parse(&args(&["--from", "5701", "--seeds", "25", "--cap", "100"])).is_err(),
-            "allocated 5701..=5900 block must refuse Life::CAPPED"
-        );
-        assert!(
-            parse(&args(&[
-                "--from", "5701", "--seeds", "25", "--cap", "100", "--trace", "0.9", "--floor",
+                "--from", "5701", "--seeds", "25", "--cap", "100", "--trace", "1.0", "--floor",
                 "0.0001"
             ]))
             .is_err(),
-            "allocated 5701..=5900 block must refuse non-pinned trace decay"
+            "spent 5701..=5900 must refuse live rerun"
         );
-        let traced_ok = parse(&args(&[
-            "--from", "5701", "--seeds", "25", "--cap", "100", "--trace", "1.0", "--floor",
-            "0.0001",
+        assert!(
+            parse(&args(&[
+                "--merge",
+                "runs",
+                "--from",
+                "5701",
+                "--seeds",
+                "200",
+                "--cap",
+                "100",
+                "--trace",
+                "1.0",
+                "--floor",
+                "0.0001",
+                "--skip-flat"
+            ]))
+            .is_err(),
+            "spent 5701..=5900 merge must refuse --skip-flat override"
+        );
+        let traced_merge = parse(&args(&[
+            "--merge", "runs", "--from", "5701", "--seeds", "200", "--cap", "100", "--trace",
+            "1.0", "--floor", "0.0001",
         ]))
         .unwrap();
-        assert_eq!(traced_ok.life, Life::TRACED);
+        assert_eq!(traced_merge.life, Life::TRACED);
     }
 
     #[test]
-    fn trace_and_floor_flags_validate_bounds_and_pairing() {
+    fn trace_floor_and_skip_flat_flags_validate_bounds_and_pairing() {
         assert!(parse(&args(&["--floor", "0.0001"])).is_err());
+        assert!(parse(&args(&["--skip-flat"])).is_err());
         assert!(parse(&args(&["--trace", "1.5"])).is_err());
         assert!(parse(&args(&["--trace", "-0.1"])).is_err());
         assert!(parse(&args(&["--trace", "1.0", "--floor", "-0.01"])).is_err());
@@ -441,6 +473,21 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(ok.life, Life::TRACED);
+        let contrast_ok = parse(&args(&[
+            "--from",
+            "201",
+            "--seeds",
+            "10",
+            "--cap",
+            "100",
+            "--trace",
+            "1.0",
+            "--floor",
+            "0.0001",
+            "--skip-flat",
+        ]))
+        .unwrap();
+        assert_eq!(contrast_ok.life, Life::CONTRAST);
     }
 
     #[test]
@@ -467,9 +514,12 @@ mod tests {
     }
 
     #[test]
-    fn judging_block_and_spent_seeds_accept_their_runs() {
-        let judged = parse(&args(&["--from", "3501", "--seeds", "200"])).unwrap();
-        assert_eq!(judged.life, Life::PINNED);
+    fn merge_on_spent_block_and_live_tuning_seeds_accept_their_runs() {
+        let judged_merge = parse(&args(&[
+            "--merge", "runs", "--from", "3501", "--seeds", "200",
+        ]))
+        .unwrap();
+        assert_eq!(judged_merge.life, Life::PINNED);
         assert!(
             parse(&args(&[
                 "--from", "201", "--seeds", "10", "--walls", "2000000"

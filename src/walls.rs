@@ -56,10 +56,17 @@ impl Life {
         ..Life::PINNED
     };
 
-    /// Card #1983 candidate (D247): `Life::CAPPED` plus the same-heading
+    /// Card #1983 candidate (D247, D267): `Life::CAPPED` plus the same-heading
     /// view-change eligibility trace tuned on spent 201-210.
     pub const TRACED: Life = Life {
         trace: Some(Trace::TUNED),
+        ..Life::CAPPED
+    };
+
+    /// Card #1983 contrast-gated follow-up candidate (D281): `Life::CAPPED`
+    /// plus `Trace::CONTRAST` (`skip_flat = true`).
+    pub const CONTRAST: Life = Life {
+        trace: Some(Trace::CONTRAST),
         ..Life::CAPPED
     };
 }
