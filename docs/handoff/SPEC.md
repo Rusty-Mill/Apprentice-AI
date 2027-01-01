@@ -15,7 +15,7 @@ scaffolding helps (D7, D28). README.md has the module map.
 |---|---|---|---|---|---|
 | World, body, energy | README.md, docs/energy | src/world.rs, body.rs, sim.rs | baileyrd | stable | this one |
 | Planner and drives (revisit) | docs/revisit, docs/decline, docs/sweep (deleted fix) | src/apprentice.rs | baileyrd | active | this one |
-| Memory: diary, maps, sleep, gate | docs/p4, docs/gate, docs/sleep, docs/sleep-net, docs/fair-mix, docs/rare, docs/dream (built, on by default on Nano's word, marks pinned, not yet judged; D209-D216) | src/memory.rs | baileyrd | active | this one |
+| Memory: diary, maps, sleep, gate | docs/p4, docs/gate, docs/sleep, docs/sleep-net, docs/fair-mix, docs/rare, docs/dream (built, on by default on Nano's word, marks pinned, not yet judged; D209-D216) | src/memory.rs | baileyrd | active (#1902 `Gate::TUNED` store-consistency + `nap_every=96` cuts bush sleeps -21.1% and barren sleeps -35.3% on spent 101–110, off by default, 2301–2500 locked fail-closed, D284) | this one |
 | Patterns (slowest memory) | docs/patterns, docs/patterns-net, docs/counting, docs/evidence, docs/unlearn | src/patterns.rs, network.rs | baileyrd | active (#513 dual-timescale `Surprise::DUAL` clears M2/M3/M4 on spent 101–110, off by default, 4901–5100 unspent pending Q93, D282) | this one |
 | Home test, recognition | docs/home, docs/recognition, docs/excuse, docs/home-extras | src/home.rs, life.rs | baileyrd | active | this one |
 | Mentor, language, trust, peers | docs/mentor, docs/lessons, docs/language, docs/trust, docs/peers | src/mentor.rs, peer.rs, lessons.rs | baileyrd | parked (D4; needs-only caregiver allowed, D44); D240 lifts D4 for #1735, #1736, #1738 and D279 lifts D4 for #1737 and #1739 (#1740 stays behind M5) | this one |
@@ -32,7 +32,7 @@ Brain rule (D151): brain pieces default on once they break nothing; the quick le
 ## Live work (Mill Board, project `apprentice_ai`)
 - #631 revisit default review done 2026-12-02: kept on (D72) · #707 wake/sleep consolidation (retention decayed −0.150; stiffness proposed, off, D34)
 - #633 local rule that holds a fact across steps (local rules only, GRU+BPTT baseline, D33; non-local main learner is Q11, Nano's call, D35) · #544 network vs table strangers-for-home
-- #1187 concept layer (built off by default, read-only, docs/concepts, D217-D220, D248; judged once on 6501–6700 -> met, run 52914931487, D268) · #444 learning-progress curiosity (built off by default, docs/curiosity, D164/D165; judged once on 5901–6100 -> missed, D230) · #531 network phase (concept layer, network as map prior)
+- #1187 concept layer (on by default via D278; judged once on 6501–6700 -> met, D268) · #444 / #1998 learning-progress curiosity (`Curiosity::TUNED` `weight=3.0, hunger_power=4` prototyped off by default on spent 101–110, 5901–6100 locked fail-closed, D230, D283) · #531 network phase (concept layer, network as map prior)
 - Neuromod routes: PR #66 (routing table + neuromod routes, judged D81) and PR #67 (gain on by default, D82, D83), awaiting Nano's merge
 - #1596 brain architecture (docs/brain, PR #56, D44) · #1597–#1601 build cards approved (D45); #1600 built regardless, step-1 note is a comparison only, needs #1597's reward signal (D49); #1601 step 1 proposes a 3D model, Nano picks before step 2
 

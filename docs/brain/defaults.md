@@ -85,8 +85,8 @@ tables above where they differ.
 | Clone-forecast prior | On |
 | Completion-net prior | On (D206); re-judged on 6301-6500, marks met (PR #129) |
 | Dreaming | On (D216) |
-| Active-memory gate | **Off, breaks sleeps** (bush +140%, barren +41% on 101-110). Fix card #1902 |
-| Curiosity | **Off, breaks sleeps** (F +30.6%, W +29.4%, 5901-6100, D230). Fix card #1998 (hunger gate or smaller weight; a new seed block needs Nano's OK) |
+| Active-memory gate | **Off (`Recall::gate: None`); `#1902` `Gate::TUNED` prototyped on spent `101–110` (`D284`)** (`bush_sleeps -21.1%`, `barren_sleeps -35.3%`, `home@100` raw `+0.00`, `-88.2%` writes, `-34.9%` naps; awaits Nano-OK'd fresh `7701+` block) |
+| Curiosity | **Off (`Apprentice.curious: None`); `#1998` `Curiosity::TUNED` prototyped on spent `101–110` (`D283`)** (`F_slp1 +0.9%`, `W_slp1 -26.1%`, `noise -42.4%`, `twin -2.7%`; `5901–6100` locked in `SPENT_BLOCKS`, awaits Nano-OK'd fresh `7701+` block) |
 | Stiffness | Not in the grid apprentice. Clone learner forgets nothing (#1165, PR #124, 3701-3900), so nothing to switch on there; pattern-net stiffness (#1796/#513, PR #127) tuned, marks not met |
 | Look merging | Not built (PR #84 closed, D154) |
 | Staged waking | Dropped (D208) |

@@ -12,11 +12,11 @@ use apprentice::life::{self, Learner, Setting};
 use apprentice::noise::{Fixture, busiest};
 
 const USAGE: &str = "\
-usage: curiosity [--from SEED] [--seeds N] [--steps S] [--weight W] [--block B] [--window N] [--check N]
+usage: curiosity [--from SEED] [--seeds N] [--steps S] [--weight W] [--block B] [--window N] [--check N] [--hunger-power P]
 
 Spent seeds FROM..FROM+N-1 (default 101..110). Lives S bush steps (default
 5,000). W is the progress weight (default 5), B the block side (4), N the
-window and check lengths in observations (40, 10).";
+window and check lengths in observations (40, 10), P the (1 - hunger)^P exponent (1).";
 
 struct Args {
     from: u64,
@@ -26,6 +26,7 @@ struct Args {
     block: i32,
     window: usize,
     check: usize,
+    hunger_power: i32,
 }
 
 fn parse() -> Result<Args, String> {
@@ -37,6 +38,7 @@ fn parse() -> Result<Args, String> {
         block: Curiosity::default().block,
         window: Curiosity::default().rule.window,
         check: Curiosity::default().rule.check,
+        hunger_power: Curiosity::default().hunger_power,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -78,6 +80,11 @@ fn parse() -> Result<Args, String> {
                     .parse()
                     .map_err(|e: std::num::ParseIntError| bad(e.to_string()))?
             }
+            "--hunger-power" => {
+                a.hunger_power = v
+                    .parse()
+                    .map_err(|e: std::num::ParseIntError| bad(e.to_string()))?
+            }
             _ => return Err(format!("unknown flag {flag}")),
         }
     }
@@ -105,6 +112,7 @@ fn run(a: &Args) -> Result<(), String> {
             check: a.check,
             ..Curiosity::default().rule
         },
+        hunger_power: a.hunger_power,
     };
     let cfg = life::bushes;
     let fail = |e: String| e;
