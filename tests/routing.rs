@@ -483,3 +483,90 @@ fn a_carried_grounded_stack_drives_e1_and_e3_and_route_cuts_isolate_each_channel
         "E3 map goal must change the silent action across cardinals (distinct={distinct_from_silent})"
     );
 }
+
+#[test]
+fn e2_speech_route_is_off_in_today_and_isolated_by_speaking_table() {
+    let e2_settings = GroundedSettings {
+        e2: apprentice::e2::Settings {
+            spontaneous_rate: 0.05,
+            say_urge: 10.0,
+        },
+        ..GroundedSettings::PINNED
+    };
+    // Behind Table::today() (or with Language/Motor asleep or Route::ConceptToSpeech cut),
+    // an E2-configured mind lives 100% byte-identically to default Learner behind Table::today().
+    let baseline = spoken(Some(Table::today()));
+    for cut in [
+        Table::today(),
+        Table::speaking().without(Route::ConceptToSpeech),
+        Table::speaking().asleep(Region::Motor),
+    ] {
+        let m = Setting {
+            grounded: Some(e2_settings),
+            ..Setting::default()
+        }
+        .mind(SEED)
+        .routed(cut);
+        if cut == Table::today() || cut == Table::speaking().without(Route::ConceptToSpeech) {
+            assert_eq!(spoken_mind(m), baseline, "{cut:?}");
+        } else {
+            let _ = spoken_mind(m);
+        }
+    }
+
+    // Behind Table::speaking(), shared-attention teaching + prompt_say() emits Action::Say(food_word).
+    let mut mind = Setting::default().mind(SEED).routed(Table::speaking());
+    let mut sim = Sim::new(life::bushes(), SEED).expect("room");
+    let mut teacher = ScriptedPerson::new(SEED, GroundedSettings::PINNED.gaze.uniform_rate);
+    let food_word = teacher.vocabulary()[CAT_FOOD];
+    for _ in 0..800 {
+        let obs = sim.observe();
+        if let Some((_, word)) = teacher.decide_speech(&obs.view) {
+            mind.hear_target(
+                Target::Gaze,
+                Said {
+                    voice: TEACHER_VOICE,
+                    word,
+                },
+            );
+        }
+        let action = mind.act(&obs);
+        let outcome = sim.step(action);
+        mind.feel(&outcome);
+    }
+
+    let mut view = [Cell::Empty; 9];
+    view[1] = Cell::Food;
+    let probe_obs = Observation {
+        view,
+        energy: 80,
+        offset: Pos { x: 400, y: 400 },
+        warmth: 0,
+    };
+
+    let mut speaking_probe = mind.clone().routed(Table::speaking());
+    speaking_probe.new_world();
+    speaking_probe.prompt_say();
+    assert_eq!(speaking_probe.act(&probe_obs), Action::Say(food_word));
+
+    let mut silent_probe = mind.clone().routed(Table::today());
+    silent_probe.new_world();
+    let silent_act = silent_probe.act(&probe_obs);
+    assert!(!matches!(silent_act, Action::Say(_)));
+
+    for cut in [
+        Table::today(),
+        Table::speaking().without(Route::ConceptToSpeech),
+        Table::speaking().asleep(Region::Language),
+        Table::speaking().asleep(Region::Motor),
+    ] {
+        let mut cut_probe = mind.clone().routed(cut);
+        cut_probe.new_world();
+        cut_probe.prompt_say();
+        let act = cut_probe.act(&probe_obs);
+        assert!(!matches!(act, Action::Say(_)), "{cut:?} emitted {act:?}");
+        if cut == Table::today() || cut == Table::speaking().without(Route::ConceptToSpeech) {
+            assert_eq!(act, silent_act, "{cut:?}");
+        }
+    }
+}

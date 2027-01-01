@@ -139,6 +139,7 @@ pub fn companion_table() -> Table {
         .without(Route::ConceptToOrient)
         .without(Route::MapToConcepts)
         .without(Route::ConceptToPlan)
+        .without(Route::ConceptToSpeech)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1110,6 +1111,7 @@ mod tests {
                     | Route::ConceptToOrient
                     | Route::MapToConcepts
                     | Route::ConceptToPlan
+                    | Route::ConceptToSpeech
             );
             assert_eq!(t.carries(r), !is_language, "{r:?}");
         }

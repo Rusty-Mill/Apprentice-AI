@@ -305,6 +305,52 @@ impl Words {
         }
     }
 
+    /// Contrast-scaled `Concept -> Word` production score for `(concept_id, word)`
+    /// (`0.0` if unheard or out of range, `D253`, `D287`).
+    pub fn production_score(&self, concept_id: usize, word: Word) -> f64 {
+        if !self.heard(word) {
+            return 0.0;
+        }
+        let w = usize::from(word.0);
+        self.c2w
+            .get(concept_id)
+            .map_or(0.0, |row| self.scale_production(w, row[w]))
+    }
+
+    /// Forced speaking-turn production over [`Self::heard_order`] for optional
+    /// foveal `concept_id` (`D253`, `D280`, `D287`): returns `None` when
+    /// `heard_order` is empty (`0` unheard emissions) and draws from `rng` only
+    /// when `tied.len() > 1` (`|max - score| <= 1e-12`).
+    pub fn produce_concept_turn(&self, concept_id: Option<usize>, rng: &mut Rng) -> Option<Word> {
+        if self.heard_order.is_empty() {
+            return None;
+        }
+        let row = concept_id.and_then(|c| self.c2w.get(c));
+        let mut max = f64::NEG_INFINITY;
+        let mut scores = Vec::with_capacity(self.heard_order.len());
+        for &word in &self.heard_order {
+            let w = usize::from(word.0);
+            let score = row.map_or(0.0, |r| self.scale_production(w, r[w]));
+            if score > max {
+                max = score;
+            }
+            scores.push((word, score));
+        }
+        if !max.is_finite() {
+            return None;
+        }
+        let tied: Vec<Word> = scores
+            .into_iter()
+            .filter(|&(_, s)| (max - s).abs() <= 1e-12)
+            .map(|(w, _)| w)
+            .collect();
+        match tied.len() {
+            0 => None,
+            1 => Some(tied[0]),
+            n => Some(tied[rng.below(n)]),
+        }
+    }
+
     /// Lesions `word`'s incoming and outgoing links (`D147` check 2), leaving
     /// shared concepts and every other word's weights untouched.
     pub fn zero_word(&mut self, word: Word) {
@@ -1057,5 +1103,32 @@ mod tests {
         let row = evaluate(&run, 101).expect("evaluate");
         assert!(row.grounded, "all 4 D147 grounding invariants must hold");
         assert!(row.bit_identical, "D30 watched/off bit-identity must hold");
+    }
+
+    #[test]
+    fn produce_concept_turn_returns_none_when_empty_spares_rng_on_winner_and_ties_uniformly() {
+        let mut w = Words::new(Settings::PINNED);
+        let mut rng = Rng::new(42);
+        let rng_before = rng.clone();
+        assert_eq!(w.produce_concept_turn(Some(0), &mut rng), None);
+        assert_eq!(rng, rng_before, "empty heard_order must draw 0 RNG values");
+
+        w.step(0, 2, Some(Word(10)));
+        w.step(1, 2, Some(Word(20)));
+        let rng_before = rng.clone();
+        assert_eq!(w.produce_concept_turn(Some(0), &mut rng), Some(Word(10)));
+        assert_eq!(rng, rng_before, "unique winner must draw 0 RNG values");
+
+        w.zero_all();
+        let mut saw_10 = false;
+        let mut saw_20 = false;
+        for _ in 0..32 {
+            match w.produce_concept_turn(Some(0), &mut rng) {
+                Some(Word(10)) => saw_10 = true,
+                Some(Word(20)) => saw_20 = true,
+                other => panic!("unexpected emission: {other:?}"),
+            }
+        }
+        assert!(saw_10 && saw_20);
     }
 }

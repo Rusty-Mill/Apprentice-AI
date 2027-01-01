@@ -27,7 +27,7 @@ E3Mind (Learner behind companion_table + Net, foveal Concepts, Words, live E1
 in-view orienting, and live E3 remembered-food map navigation, D275), and
 writes DIR/transcript.jsonl (default runs/talk). Commands: plain text
 (shared-attention gaze), :at DX DY <text>, :here <text>, :step [N], :feed,
-:soothe, :dial <name> <val>, :world <seed>, :ask, :quit.
+:soothe, :dial <name> <val>, :world <seed>, :ask, :say, :quit.
 
 Replay mode (--replay FILE): rebuilds Sim, E3Mind, Net, Concepts, and Words
 from FILE's authoritative outside-input records with no Translator attached

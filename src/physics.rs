@@ -29,7 +29,7 @@ fn action_index(action: Action) -> usize {
         Action::Move(Dir::West) => 3,
         Action::Eat => 4,
         // Network phases never cry; a cry rests the body.
-        Action::Rest | Action::Cry(_) => 5,
+        Action::Rest | Action::Cry(_) | Action::Say(_) => 5,
     }
 }
 

@@ -95,6 +95,9 @@ pub enum Action {
     /// Cries, in one of a few innate variants (`caregiver::CRIES`). Costs
     /// what resting costs; only a caregiver can answer it (docs/caregiver).
     Cry(u8),
+    /// Speaks a discrete learned word symbol (`Word(u8)`). Costs what resting
+    /// costs (docs/e2, D57, D147, D280, D287).
+    Say(Word),
 }
 
 /// What the body feels of its own needs, each in [0, 1] (docs/caregiver).

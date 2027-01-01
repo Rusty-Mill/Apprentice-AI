@@ -16,15 +16,17 @@ use std::thread;
 use serde::Serialize;
 
 use crate::agent::Agent;
-use crate::apprentice::{Drives, Mind};
+use crate::apprentice::{Drives, GROUNDED_SPEECH_SALT, GROUNDED_SPONTANEOUS_SALT, Mind};
 use crate::body::{Action, Needs, Observation, Said, Word};
 use crate::concepts::{self, Concepts, FIRST_STEPS, NEW_STEPS};
 use crate::e1::{self, QUERY_FOOD_B, TEACH_PHRASES_A, companion_table};
+use crate::e2;
 use crate::gaze::{self, TEACHER_VOICE, foveated_input, gaze_index};
 use crate::life::{self, Learner, Setting};
 use crate::model::{Belief, KINDS, Rates};
 use crate::network::Net;
 use crate::physics::{INPUTS, SQUARES, input, target};
+use crate::rng::Rng;
 use crate::sim::{Event, Outcome, Sim, SimError};
 use crate::talk::{
     LexicalTranslator, LivePerson, Person, PersonEvent, RandomPerson, ScriptedPerson, TalkError,
@@ -169,6 +171,7 @@ enum QueuedSpeech {
 /// `(Net, foveal Concepts, Words)` stack and a local working-memory word goal trace.
 #[derive(Clone)]
 pub struct E3Mind {
+    seed: u64,
     learner: Learner,
     net: Net,
     concepts: Concepts,
@@ -176,11 +179,16 @@ pub struct E3Mind {
     gaze: gaze::Settings,
     e1: e1::Settings,
     e3: Settings,
+    e2: e2::Settings,
     step: u64,
     queued: Vec<QueuedSpeech>,
     active_goal: Option<(Word, f64)>,
     freeze_verbal: bool,
     last_gaze_concept: (usize, usize),
+    prompted_say: bool,
+    speech_turns: u64,
+    /// Drawn only when `e2.spontaneous_rate > 0` (D280, D287).
+    spontaneous_rng: Rng,
 }
 
 impl E3Mind {
@@ -197,6 +205,7 @@ impl E3Mind {
         let concepts = Concepts::new(life.concepts);
         let words = Words::new(life.words);
         Ok(Self {
+            seed,
             learner,
             net,
             concepts,
@@ -204,11 +213,15 @@ impl E3Mind {
             gaze: life.gaze,
             e1: life.e1,
             e3: life.e3,
+            e2: e2::Settings::OFF,
             step: 0,
             queued: Vec::new(),
             active_goal: None,
             freeze_verbal: false,
             last_gaze_concept: (0, 0),
+            prompted_say: false,
+            speech_turns: 0,
+            spontaneous_rng: Rng::new(seed ^ GROUNDED_SPONTANEOUS_SALT),
         })
     }
 
@@ -242,6 +255,21 @@ impl E3Mind {
 
     pub fn active_goal(&self) -> Option<(Word, f64)> {
         self.active_goal
+    }
+
+    pub fn with_e2(mut self, e2: e2::Settings) -> Self {
+        self.e2 = e2;
+        self
+    }
+
+    /// Arms a 1-step E2 speaking turn so the next [`Self::act`] emits
+    /// `Action::Say(Word)` when `Words` has heard at least one word (`D287`).
+    pub fn prompt_say(&mut self) {
+        self.prompted_say = true;
+    }
+
+    pub fn speech_turns(&self) -> u64 {
+        self.speech_turns
     }
 
     pub fn set_freeze_verbal(&mut self, freeze: bool) {
@@ -443,10 +471,31 @@ impl Agent for E3Mind {
             self.active_goal = Some((word, 1.0));
         }
 
-        // Read map + sight comprehension BEFORE any concept/word update so
-        // unpointed queries never self-teach onto pop-out gaze (`D261`, `D265`).
+        // Read map + sight comprehension and any prompted E2 speaking turn BEFORE
+        // any concept/word update so prompts/queries never self-teach (`D261`, `D265`, `D287`).
         if let Some((word, trace)) = self.active_goal {
             self.apply_goal_pull(obs, word, trace);
+        }
+        let prompted = std::mem::replace(&mut self.prompted_say, false);
+        let speak = prompted
+            || (self.e2.spontaneous_rate > 0.0
+                && self.spontaneous_rng.unit() < self.e2.spontaneous_rate);
+        if speak {
+            self.speech_turns = self.speech_turns.wrapping_add(1);
+            let (g_slot, _) = gaze_index(&obs.view);
+            let g_delta = Observation::view_delta(g_slot);
+            let x_fov = foveated_input(&obs.view, g_delta, self.gaze.focus, self.gaze.surround);
+            let h_fov = self.net.hidden(&x_fov);
+            let c_fov = self.concepts.nearest(&h_fov);
+            let mut turn_rng = Rng::new(
+                self.seed
+                    ^ GROUNDED_SPEECH_SALT
+                    ^ self.step.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                    ^ self.speech_turns.wrapping_mul(0xbf58_476d_1ce4_e5b9),
+            );
+            if let Some(word) = self.words.produce_concept_turn(c_fov, &mut turn_rng) {
+                self.learner.set_say_option(word, self.e2.say_urge);
+            }
         }
 
         if !self.freeze_verbal {
@@ -513,6 +562,7 @@ impl Agent for E3Mind {
 
     fn new_world(&mut self) {
         self.active_goal = None;
+        self.prompted_say = false;
         self.queued.clear();
         self.learner.new_world();
     }

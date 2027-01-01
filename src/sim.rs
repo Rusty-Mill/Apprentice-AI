@@ -137,6 +137,7 @@ pub enum Event {
     AteNothing,
     Rested,
     Cried,
+    Said,
 }
 
 /// Result of one step.
@@ -345,6 +346,7 @@ impl Sim {
             Action::Eat => self.eat(),
             Action::Move(dir) => self.walk(self.pos.step(dir)),
             Action::Cry(_) => (Event::Cried, 0, 0),
+            Action::Say(_) => (Event::Said, 0, 0),
         };
         let cold = self.cold_cost();
         let phys = &self.config.physiology;
@@ -609,6 +611,13 @@ mod tests {
         let mut sim = corridor(Cell::Empty, Cell::Empty);
         let out = sim.step(Action::Rest);
         assert_eq!((out.event, out.energy), (Event::Rested, 49));
+    }
+
+    #[test]
+    fn say_pays_basal_only_and_emits_said() {
+        let mut sim = corridor(Cell::Empty, Cell::Empty);
+        let out = sim.step(Action::Say(crate::body::Word(7)));
+        assert_eq!((out.event, out.energy, sim.pos().x), (Event::Said, 49, 0));
     }
 
     #[test]

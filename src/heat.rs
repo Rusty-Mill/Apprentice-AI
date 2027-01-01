@@ -96,7 +96,7 @@ impl Heat {
         self.tried = match action {
             Action::Move(dir) => Some(Try::Enter(self.level(obs.offset.step(dir)))),
             Action::Rest => Some(Try::Rest(self.level(obs.offset))),
-            Action::Eat | Action::Cry(_) => None,
+            Action::Eat | Action::Cry(_) | Action::Say(_) => None,
         };
     }
 
