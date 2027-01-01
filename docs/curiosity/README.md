@@ -178,4 +178,4 @@ Full `20,000 + 10,000` `Change::Food` and `Change::Walls` adaptation suite (`Mar
 | **`Curiosity::TUNED` (`w = 3.0, p = 4, win = 40`)** | `+18.5% [-10.1%, +56.0%]` | **`+0.9% [-19.6%, +26.6%]`** | **`+0.3% [-1.1%, +1.7%]`** | **`-15.4% [-27.3%, -1.6%]`** | **`-17.2% [-35.0%, +5.5%]`** | **`-26.1% [-50.0%, +9.3%]`** |
 | `Grid-3` (`w = 4.0, p = 4, win = 80`) | `-7.0% [-24.3%, +14.2%]` | `+16.2% [-17.7%, +64.1%]` | `-1.2% [-3.3%, +0.9%]` | `+47.0% [-3.5%, +124.0%]` | `-44.9% [-68.1%, -4.8%]` | `-39.2% [-57.5%, -12.9%]` |
 
-`Curiosity::TUNED` stays **off by default** (`Apprentice.curious: None`, `D1`, `D30`), with `D229`'s 8 pinned marks unrecast (`D13`) and zero fresh seeds allocated (`7701+` requires Nano's separate OK, `D14`).
+`Curiosity::TUNED` stays **off by default** (`Apprentice.curious: None`, `D1`, `D30`), with `D229`'s 8 pinned marks unrecast (`D13`) and fresh judging block **`7901–8100`** (`200` seeds, **NOT yet spent** until Nano attaches `judge` to its run-only judge PR, `D14`) allocated under `D285` (`.github/judge/curiosity-tuned-{run,report}.sh`, `BLOCKS = &[(7901..=8100, Curiosity::TUNED)]` in `src/bin/curiosity_judge.rs`).

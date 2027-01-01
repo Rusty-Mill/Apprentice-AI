@@ -12,7 +12,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const ALL_SCRIPTS: [&str; 20] = [
+const ALL_SCRIPTS: &[&str] = &[
     "run.sh",
     "report.sh",
     "prior-run.sh",
@@ -33,6 +33,10 @@ const ALL_SCRIPTS: [&str; 20] = [
     "e1-report.sh",
     "e3-run.sh",
     "e3-report.sh",
+    "gate-tuned-run.sh",
+    "gate-tuned-report.sh",
+    "curiosity-tuned-run.sh",
+    "curiosity-tuned-report.sh",
 ];
 
 /// A directory this call alone creates (`create_dir` fails if the name is
@@ -203,6 +207,20 @@ fn held_walls_traced_and_concepts_scripts_reach_their_binaries_once_a_block_is_s
         let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "7301")]);
         assert!(
             calls.starts_with("build --release --locked --bin e3"),
+            "{script}: {calls}"
+        );
+    }
+    for script in ["gate-tuned-run.sh", "gate-tuned-report.sh"] {
+        let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "7701")]);
+        assert!(
+            calls.starts_with("build --release --locked --bin gate"),
+            "{script}: {calls}"
+        );
+    }
+    for script in ["curiosity-tuned-run.sh", "curiosity-tuned-report.sh"] {
+        let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "7901")]);
+        assert!(
+            calls.starts_with("build --release --locked --bin curiosity_judge"),
             "{script}: {calls}"
         );
     }

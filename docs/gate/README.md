@@ -294,4 +294,4 @@ Tracing `Memory::learn` and `Memory::consolidate` exposed **two local tier-hando
 | **`Gate::TUNED` (`sync_confirmed, nap = 96`)** | **`-21.1% [-39.8%, +3.4%]`** | **`-35.3% [-50.9%, -14.8%]`** | **`+4.1% [-15.8%, +28.8%]` / raw `+0.00 [-0.35, +0.35]`** | **`1.000`** | **`-88.2%` / `-34.9%` / `-82.7%`** |
 | `sync_confirmed, nap = 128` | `-11.9% [-22.9%, +0.7%]` | `-22.5% [-39.2%, -1.0%]` | `+28.2% [+0.6%, +63.3%]` / raw `+0.40 [+0.04, +0.76]` | `1.000` | `-91.6%` / `-52.5%` / `-55.5%` |
 
-`Gate::TUNED` stays **off by default** (`Recall::gate: None`, `D1`, `D20`, `D30`), with `D71`'s 4 marks unrecast (`D13`) and zero fresh seeds allocated (`7701+` requires Nano's separate OK, `D14`).
+`Gate::TUNED` stays **off by default** (`Recall::gate: None`, `D1`, `D20`, `D30`), with `D71`'s 4 marks unrecast (`D13`) and fresh judging block **`7701–7900`** (`200` seeds, **NOT yet spent** until Nano attaches `judge` to its run-only judge PR, `D14`) allocated under `D285` (`.github/judge/gate-tuned-{run,report}.sh`, `BLOCKS = &[(7701..=7900, Gate::TUNED)]` in `src/bin/gate.rs`).
