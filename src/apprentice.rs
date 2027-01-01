@@ -30,6 +30,7 @@ use crate::caregiver::CRIES;
 use crate::concepts::{self, Concepts};
 use crate::curiosity::{Curiosity, Progression};
 use crate::e1;
+use crate::e2;
 use crate::e3::{self, foveated_belief_input};
 use crate::gaze::{self, foveated_input, gaze_index};
 use crate::heat::{Heat, Warmth};
@@ -213,6 +214,7 @@ enum Tried {
     Eat(usize),
     Rest,
     Cry(u8),
+    Say(Word),
 }
 
 /// The innate cry and what it learns of it (docs/caregiver, D52).
@@ -284,9 +286,15 @@ impl Crier {
 /// grounded language never consumes [`Apprentice`]'s tie-break RNG (`D51`, `D276`).
 pub const GROUNDED_NET_SALT: u64 = 0x6772_6e64_5f6e_6574;
 
+/// Salted RNG seed offset for E2 tie-breaking over `heard_order` (`D280`, `D287`).
+pub const GROUNDED_SPEECH_SALT: u64 = 0x6772_6e64_5f73_6179;
+
+/// Salted RNG seed offset for optional spontaneous E2 speaking turns (`D280`, `D287`).
+pub const GROUNDED_SPONTANEOUS_SALT: u64 = 0x6772_6e64_5f73_706e;
+
 const GROUNDED_GOAL_FLOOR: f64 = 0.05;
 
-/// Off-by-default grounded language and map-imagery settings (`docs/routing`, `D276`).
+/// Grounded language, map-imagery, and E2 speech-production settings (`docs/routing`, `D276`, `D287`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GroundedSettings {
     pub concepts: concepts::Settings,
@@ -294,16 +302,19 @@ pub struct GroundedSettings {
     pub gaze: gaze::Settings,
     pub e1: e1::Settings,
     pub e3: e3::Settings,
+    pub e2: e2::Settings,
 }
 
 impl GroundedSettings {
-    /// Pinned Milestone `MC` candidate settings (`D248`, `D253`, `D256`, `D263`, `D265`, `D276`).
+    /// Pinned Milestone `MC` default settings (`D248`, `D253`, `D256`, `D263`, `D265`, `D276`, `D278`,
+    /// with E2 `spontaneous_rate = 0.0` off by default per `D280`, `D287`).
     pub const PINNED: Self = Self {
         concepts: concepts::Settings::PINNED,
         words: words::Settings::PINNED,
         gaze: gaze::Settings::PINNED,
         e1: e1::Settings::PINNED,
         e3: e3::Settings::PINNED,
+        e2: e2::Settings::OFF,
     };
 }
 
@@ -334,6 +345,10 @@ pub struct Grounded {
     last_gaze_concept: Option<(usize, usize)>,
     pending_obs: Option<(Observation, Action)>,
     ready_transition: Option<(Observation, Action, f64)>,
+    prompted_say: bool,
+    speech_turns: u64,
+    spontaneous_rng: Rng,
+    freeze_verbal: bool,
 }
 
 impl Grounded {
@@ -352,6 +367,10 @@ impl Grounded {
             last_gaze_concept: None,
             pending_obs: None,
             ready_transition: None,
+            prompted_say: false,
+            speech_turns: 0,
+            spontaneous_rng: Rng::new(seed ^ GROUNDED_SPONTANEOUS_SALT),
+            freeze_verbal: false,
         }
     }
 
@@ -381,6 +400,20 @@ impl Grounded {
 
     pub fn last_gaze_concept(&self) -> Option<(usize, usize)> {
         self.last_gaze_concept
+    }
+
+    pub fn speech_turns(&self) -> u64 {
+        self.speech_turns
+    }
+
+    pub fn set_freeze_verbal(&mut self, freeze: bool) {
+        self.freeze_verbal = freeze;
+    }
+
+    pub fn replace_perceptual_verbal(&mut self, net: Net, concepts: Concepts, words: Words) {
+        self.net = net;
+        self.concepts = concepts;
+        self.words = words;
     }
 }
 
@@ -433,6 +466,9 @@ pub struct Apprentice<M = PredictiveCoding> {
     /// Transient 1-step per-square map utility bonus (docs/e3, D262, D265); `None`
     /// by default, consumed after `plan` in `choose` with zero arithmetic when `None`.
     map_bonus: Option<HashMap<Pos, f64>>,
+    /// Transient 1-step speech production option `(word, say_urge)` (docs/e2, D280, D287);
+    /// `None` by default, pushed onto `options` in `choose` only when `Some`.
+    say_option: Option<(Word, f64)>,
     /// Grounded language and map-imagery stack (docs/routing, D276, on by
     /// default per D278); `None` without one ([`Self::without_grounded`]).
     grounded: Option<Grounded>,
@@ -474,6 +510,7 @@ impl<M: WorldModel> Apprentice<M> {
             heat: None,
             dir_bonus: None,
             map_bonus: None,
+            say_option: None,
             grounded: Some(Grounded::new(seed, GroundedSettings::PINNED)),
         }
     }
@@ -500,6 +537,7 @@ impl<M: WorldModel> Apprentice<M> {
         self.goal = None;
         self.dir_bonus = None;
         self.map_bonus = None;
+        self.say_option = None;
         self.surprise = 0.0;
         self.told.clear();
         self.lexicon.clear();
@@ -609,6 +647,30 @@ impl<M: WorldModel> Apprentice<M> {
     /// call only (docs/e3, D262, D265); cleared immediately after `plan` runs.
     pub fn set_map_bonus(&mut self, bonuses: HashMap<Pos, f64>) {
         self.map_bonus = Some(bonuses);
+    }
+
+    /// Arms a 1-step E2 speaking turn along [`Route::ConceptToSpeech`] (`D280`, `D287`);
+    /// ignored when `grounded` is `None` or [`Route::ConceptToSpeech`] does not carry.
+    pub fn prompt_say(&mut self) {
+        if !self.carries(Route::ConceptToSpeech) {
+            return;
+        }
+        if let Some(g) = &mut self.grounded {
+            g.prompted_say = true;
+        }
+    }
+
+    /// Sets [`Grounded`]'s speaking-turn salt counter (used by offline cloned probes, `D287`).
+    pub fn set_speech_turn(&mut self, turns: u64) {
+        if let Some(g) = &mut self.grounded {
+            g.speech_turns = turns;
+        }
+    }
+
+    /// Sets a transient 1-step speech option `(word, urge)` for the next `choose`
+    /// call only (used by companion `E3Mind::prompt_say`, `D287`).
+    pub fn set_say_option(&mut self, word: Word, urge: f64) {
+        self.say_option = Some((word, urge));
     }
 
     /// The same apprentice, its regions waking by `stages` (docs/staging,
@@ -999,6 +1061,9 @@ impl<M: WorldModel> Apprentice<M> {
                 options.push((Action::Cry(v), Tried::Cry(v), value, None));
             }
         }
+        if let Some((word, urge)) = self.say_option.take() {
+            options.push((Action::Say(word), Tried::Say(word), urge, None));
+        }
         let mut best = (Action::Rest, Tried::Rest, f64::NEG_INFINITY, None);
         for (action, tried, value, goal) in options {
             let jittered = value + 1e-9 * self.rng.unit();
@@ -1019,6 +1084,7 @@ impl<M: WorldModel> Apprentice<M> {
         let carries_orient = self.carries(Route::ConceptToOrient);
         let carries_map = self.carries(Route::MapToConcepts);
         let carries_plan = self.carries(Route::ConceptToPlan);
+        let carries_speech = self.carries(Route::ConceptToSpeech);
         let known = if carries_map
             && self.grounded.as_ref().is_some_and(|g| {
                 g.active_goal.is_some()
@@ -1034,10 +1100,12 @@ impl<M: WorldModel> Apprentice<M> {
 
         let mut new_map_bonus: Option<HashMap<Pos, f64>> = None;
         let mut new_dir_bonus: Option<[f64; 4]> = None;
+        let mut new_say_option: Option<(Word, f64)> = None;
 
         if let Some(g) = &mut self.grounded {
             if let Some((prev_obs, prev_action, change)) = g.ready_transition.take()
                 && carries_view
+                && !g.freeze_verbal
                 && (obs.offset.x - prev_obs.offset.x).abs()
                     + (obs.offset.y - prev_obs.offset.y).abs()
                     <= 1
@@ -1184,7 +1252,36 @@ impl<M: WorldModel> Apprentice<M> {
                 }
             }
 
-            if carries_view {
+            let prompted = std::mem::replace(&mut g.prompted_say, false);
+            let speak_turn = carries_speech
+                && carries_view
+                && (prompted
+                    || (g.settings.e2.spontaneous_rate > 0.0
+                        && g.spontaneous_rng.unit() < g.settings.e2.spontaneous_rate));
+            if speak_turn {
+                g.speech_turns = g.speech_turns.wrapping_add(1);
+                let (g_slot, _) = gaze_index(&obs.view);
+                let g_delta = Observation::view_delta(g_slot);
+                let x_fov = foveated_input(
+                    &obs.view,
+                    g_delta,
+                    g.settings.gaze.focus,
+                    g.settings.gaze.surround,
+                );
+                let h_fov = g.net.hidden(&x_fov);
+                let c_fov = g.concepts.nearest(&h_fov);
+                let mut turn_rng = Rng::new(
+                    g.seed
+                        ^ GROUNDED_SPEECH_SALT
+                        ^ g.step.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                        ^ g.speech_turns.wrapping_mul(0xbf58_476d_1ce4_e5b9),
+                );
+                if let Some(word) = g.words.produce_concept_turn(c_fov, &mut turn_rng) {
+                    new_say_option = Some((word, g.settings.e2.say_urge));
+                }
+            }
+
+            if carries_view && !g.freeze_verbal {
                 let (g_slot, _) = gaze_index(&obs.view);
                 let g_delta = Observation::view_delta(g_slot);
                 let x_fov = foveated_input(
@@ -1207,6 +1304,10 @@ impl<M: WorldModel> Apprentice<M> {
                     }
                 }
                 g.step += 1;
+            } else if carries_view {
+                let (g_slot, _) = gaze_index(&obs.view);
+                g.last_gaze_concept = Some((g_slot, 0));
+                g.step += 1;
             } else {
                 g.last_gaze_concept = None;
             }
@@ -1217,6 +1318,9 @@ impl<M: WorldModel> Apprentice<M> {
         }
         if let Some(bonus) = new_dir_bonus {
             self.dir_bonus = Some(bonus);
+        }
+        if let Some(say_opt) = new_say_option {
+            self.say_option = Some(say_opt);
         }
     }
 
@@ -1367,8 +1471,8 @@ impl<M: WorldModel> Agent for Apprentice<M> {
             Tried::Enter(k) => update(&mut self.valence.enter[k]),
             Tried::Eat(k) => update(&mut self.valence.eat[k]),
             Tried::Rest => update(&mut self.valence.rest),
-            // A cry is forecast like a rest, and teaches only the cry.
-            Tried::Cry(_) => felt - self.valence.rest,
+            // A cry or spoken word is forecast like a rest, without mutating rest valence (D57, D280).
+            Tried::Cry(_) | Tried::Say(_) => felt - self.valence.rest,
         };
         self.broadcast(tried, reward, rate);
         if matches!(tried, Tried::Eat(_)) && self.carries(Route::RewardToMushroom) {
@@ -1429,11 +1533,13 @@ impl<M: WorldModel> Agent for Apprentice<M> {
         if let Some(h) = &mut self.hippo {
             h.jump();
         }
+        self.say_option = None;
         if let Some(g) = &mut self.grounded {
             g.active_goal = None;
             g.queued.clear();
             g.pending_obs = None;
             g.ready_transition = None;
+            g.prompted_say = false;
         }
     }
 }

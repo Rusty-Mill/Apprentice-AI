@@ -91,11 +91,13 @@ pub enum Route {
     MapToConcepts,
     /// Route 29: grounded map-imagery resonance, to the planner (E3, D276).
     ConceptToPlan,
+    /// Route 30: grounded foveal concept-word readout, to speech production (E2, D280, D287).
+    ConceptToSpeech,
 }
 
 impl Route {
     /// Every route, in docs/routing order.
-    pub const ALL: [Route; 29] = [
+    pub const ALL: [Route; 30] = [
         Route::View,
         Route::ForecastToVolatility,
         Route::Hunger,
@@ -125,6 +127,7 @@ impl Route {
         Route::ConceptToOrient,
         Route::MapToConcepts,
         Route::ConceptToPlan,
+        Route::ConceptToSpeech,
     ];
 
     /// The routes of today's brain (docs/routing § Today's routes): 25 routes.
@@ -223,6 +226,7 @@ impl Route {
             Route::ConceptToOrient => (Language, Motor),
             Route::MapToConcepts => (Hippocampus, Language),
             Route::ConceptToPlan => (Language, Motor),
+            Route::ConceptToSpeech => (Language, Motor),
         }
     }
 
@@ -273,6 +277,14 @@ impl Table {
     /// [`Self::today`] under `D278`).
     pub const fn grounded() -> Self {
         Self::today()
+    }
+
+    /// Grounded language, map imagery, and E2 speech production (`D280`, `D287`).
+    pub const fn speaking() -> Self {
+        Self {
+            routes: TODAY_MASK | Route::ConceptToSpeech.bit(),
+            awake: u16::MAX,
+        }
     }
 
     /// Explicit 24-route table for legacy cell-kind [`crate::mentor::Mentor`]
@@ -364,7 +376,20 @@ mod tests {
             assert_eq!(m & r.bit(), 0, "{r:?}");
             m | r.bit()
         });
-        assert_eq!(all.count_ones(), 29);
+        assert_eq!(all.count_ones(), 30);
+        assert!(!Table::today().carries(Route::ConceptToSpeech));
+        assert!(!Table::legacy_mentor().carries(Route::ConceptToSpeech));
+        assert!(Table::speaking().carries(Route::ConceptToSpeech));
+        assert!(
+            !Table::speaking()
+                .asleep(Region::Language)
+                .carries(Route::ConceptToSpeech)
+        );
+        assert!(
+            !Table::speaking()
+                .asleep(Region::Motor)
+                .carries(Route::ConceptToSpeech)
+        );
     }
 
     #[test]

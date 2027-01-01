@@ -29,6 +29,7 @@ use crate::caregiver::{
 use crate::concepts::{self, Concepts, FIRST_STEPS, NEW_STEPS};
 use crate::dials::{BadValue, Change, Dial, Dials};
 use crate::e1::{self, companion_table};
+use crate::e2;
 use crate::e3::{self, E3Mind};
 use crate::gaze::{self, TEACHER_VOICE, foveated_input, gaze_index};
 use crate::life::{Learner, Setting};
@@ -592,6 +593,8 @@ pub enum PersonEvent {
     /// Inspection-only query (`:ask`): produces and phrases the current foveal word
     /// without mutating any weights.
     Ask,
+    /// Behavioural 1-step E2 speaking turn (`:say`, `D280`, `D287`).
+    PromptSay,
 }
 
 /// Caregiver-growing-into-teacher driver (`D146`, `D258`, `D259`).
@@ -894,6 +897,10 @@ impl Person for LivePerson<'_> {
                 events.push(PersonEvent::Ask);
                 return Ok(events);
             }
+            if line == ":say" {
+                events.push(PersonEvent::PromptSay);
+                return Ok(events);
+            }
             if let Some(rest) = line.strip_prefix(":dial ") {
                 let parts: Vec<&str> = rest.split_whitespace().collect();
                 if parts.len() != 2 {
@@ -1107,7 +1114,37 @@ impl From<E3Config> for e3::Settings {
     }
 }
 
-/// Complete perceptual, verbal, orienting, and map-imagery settings for [`TalkSession`] (`D275`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct E2Config {
+    pub spontaneous_rate: f64,
+    pub say_urge: f64,
+}
+
+impl Default for E2Config {
+    fn default() -> Self {
+        e2::Settings::OFF.into()
+    }
+}
+
+impl From<e2::Settings> for E2Config {
+    fn from(s: e2::Settings) -> Self {
+        Self {
+            spontaneous_rate: s.spontaneous_rate,
+            say_urge: s.say_urge,
+        }
+    }
+}
+
+impl From<E2Config> for e2::Settings {
+    fn from(c: E2Config) -> Self {
+        Self {
+            spontaneous_rate: c.spontaneous_rate,
+            say_urge: c.say_urge,
+        }
+    }
+}
+
+/// Complete perceptual, verbal, orienting, map-imagery, and E2 speech settings for [`TalkSession`] (`D275`, `D287`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TalkSettings {
     pub concepts: concepts::Settings,
@@ -1115,6 +1152,7 @@ pub struct TalkSettings {
     pub gaze: gaze::Settings,
     pub e1: e1::Settings,
     pub e3: e3::Settings,
+    pub e2: e2::Settings,
 }
 
 impl TalkSettings {
@@ -1124,6 +1162,7 @@ impl TalkSettings {
         gaze: gaze::Settings::PINNED,
         e1: e1::Settings::PINNED,
         e3: e3::Settings::PINNED,
+        e2: e2::Settings::OFF,
     };
 }
 
@@ -1186,6 +1225,12 @@ pub enum TranscriptRecord {
         e1: E1Config,
         #[serde(default)]
         e3: E3Config,
+        #[serde(default)]
+        e2: E2Config,
+    },
+    /// Outside-input `:say` prompt triggering a 1-step E2 `Action::Say(Word)` turn (`D280`, `D287`, `Q90`).
+    Prompt {
+        step: u64,
     },
     Heard {
         step: u64,
@@ -1318,6 +1363,7 @@ impl TalkSession {
                 gaze: gaze_settings,
                 e1: e1::Settings::PINNED,
                 e3: e3::Settings::PINNED,
+                e2: e2::Settings::OFF,
             },
         )
     }
@@ -1345,12 +1391,14 @@ impl TalkSession {
             first: FIRST_STEPS,
             new: NEW_STEPS,
         };
-        let mut mind = E3Mind::with_learner(learner, seed, e3_life).map_err(|e| match e {
-            e3::E3Error::Sim(se) => TalkError::Sim(se),
-            e3::E3Error::Concepts(ce) => TalkError::Concepts(ce),
-            e3::E3Error::Talk(te) => te,
-            e3::E3Error::ProbeToken(s) => TalkError::Transcript(s),
-        })?;
+        let mut mind = E3Mind::with_learner(learner, seed, e3_life)
+            .map(|m| m.with_e2(settings.e2))
+            .map_err(|e| match e {
+                e3::E3Error::Sim(se) => TalkError::Sim(se),
+                e3::E3Error::Concepts(ce) => TalkError::Concepts(ce),
+                e3::E3Error::Talk(te) => te,
+                e3::E3Error::ProbeToken(s) => TalkError::Transcript(s),
+            })?;
         mind.new_world();
         let body = CareBody::default();
         mind.sense(body.needs(sim.energy()));
@@ -1367,6 +1415,7 @@ impl TalkSession {
             gaze: settings.gaze.into(),
             e1: settings.e1.into(),
             e3: settings.e3.into(),
+            e2: settings.e2.into(),
         };
         Ok(Self {
             seed,
@@ -1441,6 +1490,10 @@ impl TalkSession {
 
     pub fn e3_settings(&self) -> e3::Settings {
         self.settings.e3
+    }
+
+    pub fn e2_settings(&self) -> e2::Settings {
+        self.settings.e2
     }
 
     pub fn records(&self) -> &[TranscriptRecord] {
@@ -1611,6 +1664,11 @@ impl TalkSession {
                 PersonEvent::Ask => {
                     asked = true;
                 }
+                PersonEvent::PromptSay => {
+                    self.mind.prompt_say();
+                    self.records
+                        .push(TranscriptRecord::Prompt { step: self.step });
+                }
             }
         }
 
@@ -1644,6 +1702,19 @@ impl TalkSession {
 
         let before_bits = self.snapshot_word_bits();
         let action = self.mind.act(&obs);
+        if let Action::Say(w) = action {
+            let reply = if let Some(phrased) = person.render_ask(w)? {
+                self.records.push(TranscriptRecord::Said {
+                    step: self.step,
+                    word: w.0,
+                    rendered: phrased.clone(),
+                });
+                Some(phrased)
+            } else {
+                None
+            };
+            self.ask_log.push(reply);
+        }
         let (g_slot, winner) = self.mind.last_gaze_concept();
         let n_concepts = self.mind.concepts().list().len();
 
@@ -1711,7 +1782,7 @@ impl TalkSession {
                 PersonEvent::SwitchWorld { world_seed } => {
                     self.switch_world(world_seed)?;
                 }
-                PersonEvent::Ask => {}
+                PersonEvent::Ask | PersonEvent::PromptSay => {}
             }
         }
 
@@ -1788,6 +1859,7 @@ impl TalkSession {
             || self.body.distress.to_bits() != other.body.distress.to_bits()
             || self.mind.place() != other.mind.place()
             || self.mind.surprise().to_bits() != other.mind.surprise().to_bits()
+            || self.mind.speech_turns() != other.mind.speech_turns()
             || goal_bits(self.mind.active_goal()) != goal_bits(other.mind.active_goal())
         {
             return false;
@@ -1854,6 +1926,7 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
         gaze,
         e1,
         e3,
+        e2,
     }) = records.first().cloned()
     else {
         return Err(TalkError::Transcript(
@@ -1877,6 +1950,10 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
             }
             TranscriptRecord::World { step, .. } => {
                 total_steps = total_steps.max(*step);
+                by_step_before.entry(*step).or_default().push(rec);
+            }
+            TranscriptRecord::Prompt { step } => {
+                total_steps = total_steps.max(*step + 1);
                 by_step_before.entry(*step).or_default().push(rec);
             }
             TranscriptRecord::Heard { step, phase, .. }
@@ -1910,6 +1987,7 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
             gaze: gaze.into(),
             e1: e1.into(),
             e3: e3.into(),
+            e2: e2.into(),
         },
     )?;
 
@@ -1919,6 +1997,10 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
                 match ev {
                     TranscriptRecord::World { world_seed, .. } => {
                         session.switch_world(world_seed)?;
+                    }
+                    TranscriptRecord::Prompt { .. } => {
+                        session.mind.prompt_say();
+                        session.records.push(TranscriptRecord::Prompt { step: s });
                     }
                     TranscriptRecord::Dial { dial, value, .. } => {
                         let change = Change {
@@ -2666,5 +2748,135 @@ Watch the hazard!
         let v1_header = r#"{"kind":"header","version":1,"seed":101,"world_seed":101,"dials":{},"concepts":{"recruit":2.0,"cap":80},"words":{"rate":0.05,"decay":0.0,"contrast":1.0},"gaze":{"uniform_rate":0.25,"focus":3.0,"surround":0.0}}"#;
         let parsed: TranscriptRecord = serde_json::from_str(v1_header).unwrap();
         assert!(matches!(parsed, TranscriptRecord::Header { .. }));
+    }
+
+    /// T7: `:say` (`PersonEvent::PromptSay`, `D280`, `D287`) triggers behavioural
+    /// `Action::Say(Word)` -> `Event::Said`, renders outbound via `translate_out`,
+    /// and replays bit-for-bit in `replay_session` with **zero `Translator`** (`Q90`).
+    #[test]
+    fn t7_e2_prompt_say_emits_action_say_phrases_outbound_and_replays_without_translator() {
+        let translator = LexicalTranslator::with_template("i see {word}");
+        let mut table = WordTable::new();
+        let mut session = TalkSession::new(101, Dials::default()).unwrap();
+
+        let script = "\
+Look at the food!
+:step 4
+That is a wall.
+:step 4
+:say
+:step 2
+:say
+:quit
+";
+        {
+            let mut person =
+                LivePerson::new(Cursor::new(script.as_bytes()), &translator, &mut table);
+            session.run_steps(&mut person, 100).unwrap();
+        }
+
+        let prompt_count = session
+            .records()
+            .iter()
+            .filter(|r| matches!(r, TranscriptRecord::Prompt { .. }))
+            .count();
+        assert_eq!(prompt_count, 2);
+
+        let said_steps: Vec<(u64, Word)> = session
+            .records()
+            .iter()
+            .filter_map(|r| match r {
+                TranscriptRecord::Step {
+                    step,
+                    action: Action::Say(w),
+                    event: Event::Said,
+                    ..
+                } => Some((*step, *w)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(said_steps.len(), 2, "expected 2 Action::Say steps");
+
+        let rendered: Vec<&str> = session
+            .ask_log()
+            .iter()
+            .filter_map(Option::as_deref)
+            .collect();
+        assert_eq!(rendered.len(), 2);
+        for phrase in &rendered {
+            assert!(
+                *phrase == "i see food" || *phrase == "i see wall",
+                "unexpected outbound phrase: {phrase:?}"
+            );
+        }
+
+        let mut jsonl = String::new();
+        for rec in session.records() {
+            jsonl.push_str(&serde_json::to_string(rec).unwrap());
+            jsonl.push('\n');
+        }
+        let replayed = replay_transcript_str(&jsonl).unwrap();
+        let replayed_said_steps: Vec<(u64, Word)> = replayed
+            .records()
+            .iter()
+            .filter_map(|r| match r {
+                TranscriptRecord::Step {
+                    step,
+                    action: Action::Say(w),
+                    event: Event::Said,
+                    ..
+                } => Some((*step, *w)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(replayed_said_steps, said_steps);
+        assert!(
+            session.matches_mind_bits(&replayed),
+            "replay_session must rebuild Action::Say steps and all mind bits with zero Translator"
+        );
+    }
+
+    /// A nonzero `spontaneous_rate` speaks with no `:say`, and replays bit-for-bit.
+    #[test]
+    fn e2_spontaneous_rate_speaks_unprompted_and_replays() {
+        let translator = LexicalTranslator::with_template("i see {word}");
+        let mut table = WordTable::new();
+        let settings = TalkSettings {
+            e2: e2::Settings {
+                spontaneous_rate: 1.0,
+                say_urge: 10.0,
+            },
+            ..TalkSettings::PINNED
+        };
+        let mut session = TalkSession::with_full_settings(
+            101,
+            101,
+            Config::default(),
+            Dials::default(),
+            settings,
+        )
+        .unwrap();
+        let script = "Look at the food!\n:step 4\n:quit\n";
+        let mut person = LivePerson::new(Cursor::new(script.as_bytes()), &translator, &mut table);
+        session.run_steps(&mut person, 100).unwrap();
+
+        let spoke = session.records().iter().any(|r| {
+            matches!(
+                r,
+                TranscriptRecord::Step {
+                    action: Action::Say(_),
+                    ..
+                }
+            )
+        });
+        assert!(spoke, "no unprompted Action::Say");
+
+        let mut jsonl = String::new();
+        for rec in session.records() {
+            jsonl.push_str(&serde_json::to_string(rec).unwrap());
+            jsonl.push('\n');
+        }
+        let replayed = replay_transcript_str(&jsonl).unwrap();
+        assert!(session.matches_mind_bits(&replayed));
     }
 }

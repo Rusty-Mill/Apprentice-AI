@@ -154,6 +154,7 @@ fn letter(event: Event, slept: bool) -> char {
         Event::AteNothing => 'n',
         Event::Rested => 'r',
         Event::Cried => 'c',
+        Event::Said => 't',
     }
 }
 

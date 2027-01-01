@@ -87,7 +87,7 @@ fn motor(action: Action) -> usize {
     match action {
         Action::Move(d) => Dir::ALL.iter().position(|&x| x == d).unwrap_or(0),
         Action::Eat => 4,
-        Action::Rest | Action::Cry(_) => 5,
+        Action::Rest | Action::Cry(_) | Action::Say(_) => 5,
     }
 }
 
