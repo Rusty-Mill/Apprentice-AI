@@ -814,7 +814,7 @@ impl<M: WorldModel> Apprentice<M> {
     /// which hunger switches off (D165); staleness stays.
     fn novelty(&self, at: Pos, hunger: f64) -> f64 {
         let unsure = match &self.curious {
-            Some(c) => c.bonus(at) * (1.0 - hunger),
+            Some(c) => c.gated_bonus(at, hunger),
             None => {
                 let b = self.forecast(Route::ForecastToPlan, at);
                 1.0 - b.iter().map(|p| p * p).sum::<f64>()

@@ -16,14 +16,17 @@ use apprentice::life::{Life, Measure, lives};
 use apprentice::memory::{Gate, Recall, Traffic};
 
 const USAGE: &str = "\
-usage: gate [--seeds N] [--from SEED] [--judge [--range LIST]] [--threshold X] [--span K] [--out DIR]
+usage: gate [--seeds N] [--from SEED] [--judge [--range LIST]] [--threshold X] [--span K] [--nap-every STEPS] [--sync-confirmed] [--out DIR]
 
 Seeds FROM..FROM+N-1 (default 101..110, the tuning seeds), or with --judge
-the judging seeds 1-100 and 111-210 and PR #19's rules. --judge --range
-LIST judges on comma-separated inclusive ranges (e.g. 2301-2500) with the
-re-judging marks of docs/gate/README.md (D71). Lives each seed with the gate off and
-on (threshold X, default 0.05; active memory of K squares, default 18),
-prints each rule's verdict and writes DIR/gate.csv (default DIR: runs/gate).";
+the historical PR #19 seeds 1-100 and 111-210. --judge --range LIST prints
+the D71 marks on spent/allocated ranges; historical block 2301-2500 is SPENT
+(D71, D73) and locked fail-closed against live reruns (D14, D284).";
+
+/// Historical judging blocks already SPENT once: live simulation touching any
+/// seed in these ranges fails closed (D13, D14, D71, D73, D225, D284).
+const SPENT_BLOCKS: &[(std::ops::RangeInclusive<u64>, &str)] =
+    &[(2301..=2500, "D71, D73, run 46959387249")];
 
 type Error = Box<dyn std::error::Error>;
 
@@ -68,6 +71,10 @@ fn parse(args: &[String]) -> Result<Args, String> {
             judge = true;
             continue;
         }
+        if flag == "--sync-confirmed" {
+            gate.sync_confirmed = true;
+            continue;
+        }
         let value = it.next().ok_or(format!("{flag} needs a value"))?;
         let bad = || format!("bad {flag}: {value}");
         match flag.as_str() {
@@ -77,6 +84,13 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--capacity" => capacity = Some(value.parse().map_err(|_| bad())?),
             "--range" => range = Some(seed_list(value)?),
             "--span" => gate.span = value.parse().map_err(|_| bad())?,
+            "--nap-every" => {
+                let every: u64 = value.parse().map_err(|_| bad())?;
+                if every == 0 {
+                    return Err("--nap-every must be positive".into());
+                }
+                gate.nap_every = Some(every);
+            }
             "--out" => out = PathBuf::from(value),
             _ => return Err(format!("unknown flag: {flag}")),
         }
@@ -90,6 +104,14 @@ fn parse(args: &[String]) -> Result<Args, String> {
         (false, None) => ((from..from + count).collect(), Marks::Original),
         (false, Some(_)) => return Err("--range needs --judge".into()),
     };
+    if let Some((r, why)) = SPENT_BLOCKS
+        .iter()
+        .find(|(r, _)| seeds.iter().any(|s| r.contains(s)))
+    {
+        return Err(format!(
+            "judging block {r:?} is already spent ({why}); follow-up runs require a newly allocated fresh block (D13, D14, D284)"
+        ));
+    }
     Ok(Args {
         seeds,
         marks,
@@ -339,4 +361,33 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn parses_gate_tuned_and_locks_spent_2301_2500() {
+        let ok = parse(&args(&[
+            "--judge",
+            "--range",
+            "101-110",
+            "--nap-every",
+            "96",
+            "--sync-confirmed",
+        ]))
+        .unwrap();
+        assert_eq!(ok.gate, Gate::TUNED);
+        assert!(ok.marks == Marks::Rejudge);
+        assert!(
+            parse(&args(&["--judge", "--range", "2301-2500"])).is_err(),
+            "spent 2301..=2500 must fail closed against live reruns"
+        );
+        assert!(parse(&args(&["--nap-every", "0"])).is_err());
+    }
 }

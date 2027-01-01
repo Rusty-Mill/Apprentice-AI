@@ -264,3 +264,34 @@ byte-identical with it off, last commit recorded), with Nano's OK. Nano
 chose instead to keep it as an experiment setting (D73): the code stays
 as is, off by default, and Q7 is closed with these results on record.
 Turning it on or deleting it later needs his OK in its own PR (D1).
+
+## Store-consistency & periodic-nap fix on spent `101–110` (card #1902, `D284`)
+
+### Round-1 diagnosis: periodic naps alone do not fix `D71`'s sleep miss
+
+Testing a pure periodic nap clock (`Gate.nap_every: Some(64 | 96 | 128)`, `sync_confirmed: false`) on spent seeds `101–110` under `D71`'s unrecast marks (`D278` `main`) falsified the hypothesis that `-95%` fewer naps alone caused the bush/barren sleep regression:
+
+| Round-1 nap-only sweep (`101–110`, `sync_confirmed = false`) | `D71 M1` bush sleeps (`<= +10%`) | `D71 M2a` barren sleeps (`<= +10%`) | `D71 M2b / M3` `home@100` (`<= +10%` / `raw <= +0.25`) | `D71 M4` unexp written (`>= 0.95`) | Bush writes / naps / barren hopes |
+|---|---|---|---|---|---|
+| `Gate::default()` (`th = 0.05, span = 18, nap = None`) | `+140.7% [+109.4%, +176.8%]` | `+30.7% [+11.4%, +53.3%]` | `+7.2%` / raw `+0.10 [-0.69, +0.89]` | `1.000` | `-89.1%` / `-95.4%` / `-49.4%` |
+| `th = 0.05, span = 18, nap = 64` | `+77.0% [+43.2%, +118.8%]` | `+30.0% [+5.0%, +60.9%]` | `+11.6%` / raw `+0.30 [-0.68, +1.28]` | `1.000` | `-89.7%` / `-19.0%` / `-24.4%` |
+| `th = 0.05, span = 18, nap = 96` | `+138.3% [+77.5%, +220.0%]` | `+50.5% [+30.8%, +73.2%]` | `+33.5%` / raw `+0.50 [+0.06, +0.94]` | `1.000` | `-88.4%` / `-53.8%` / `-45.7%` |
+| `th = 0.05, span = 18, nap = 128` | `+137.9% [+91.0%, +196.4%]` | `+34.8% [+12.0%, +62.2%]` | `+11.6%` / raw `+0.20 [-0.28, +0.68]` | `1.000` | `-88.4%` / `-68.3%` / `+11.8%` |
+| `th = 0.05, span = 36, nap = 96` | `+92.0% [+46.8%, +151.0%]` | `+45.7% [+19.8%, +77.1%]` | `+61.6%` / raw `+0.80 [+0.26, +1.34]` | `1.000` | `-89.6%` / `-52.4%` / `-57.7%` |
+| `th = 0.10, span = 18, nap = 96` | `+115.6% [+57.8%, +194.5%]` | `+18.0% [-7.9%, +51.1%]` | `+8.4%` / raw `+0.10 [-0.42, +0.62]` | `1.000` | `-91.1%` / `-49.5%` / `-76.2%` |
+
+Tracing `Memory::learn` and `Memory::consolidate` exposed **two local tier-handoff bugs**:
+1. **Stale `fast` shadowing `working -> ctx.map`**: when a regrown bush confirmed `long_term(at)` (`!written`), `self.hold(at, fast, span)` updated `working` (`span = 18` = 2 views), **leaving an earlier `self.fast[at] = Empty` entry intact**. Two steps later, once `at` scrolled out of `working`, `explain(at)` / `believes(at)` fell back to stale `self.fast[at]` (`Empty`) ahead of `ctx.map` (`Food`) until the next sleep!
+2. **Asymmetric `at_stake` `Empty` diary bias**: `admits` forced every post-meal `Last::Ate` (`Empty`) sighting into `self.diary` (`at_stake` for `Patterns`), while pre-meal `Food` confirmations skipped `self.diary` and only stiffened `ctx.stiffness`, eroding confirmed bushes in `ctx.map` from `Food` toward `Empty`.
+
+### Round-2 store-consistency + periodic-nap results (`Gate::TUNED`, `D284`)
+
+`Gate::TUNED` (`threshold = 0.05, span = 18, nap_every = Some(96), sync_confirmed = true`; `Gate::default()` keeps `nap_every: None, sync_confirmed: false` so PR `#19` and `D71` stay bit-identical, and `src/bin/gate.rs` locks spent `2301..=2500` fail-closed per `D14`) removes stale `self.fast[at]` on `!written`, rehearses compact `(Pos, Cell, count <= 8)` `confirmed_cells` into `ctx.map` on `consolidate`, and triggers periodic naps off `last_consolidated` when `self.lost == 0`:
+
+| Round-2 `sync_confirmed = true` (`101–110`) | `D71 M1` bush sleeps (`<= +10%`) | `D71 M2a` barren sleeps (`<= +10%`) | `D71 M2b / M3` `home@100` (`<= +10%` / `raw <= +0.25`) | `D71 M4` unexp written (`>= 0.95`) | Bush writes / naps / barren hopes |
+|---|---|---|---|---|---|
+| `sync_confirmed, nap = 64` | `-18.9% [-34.7%, +0.7%]` | `-15.1% [-32.4%, +6.6%]` | `-2.8% [-28.5%, +32.0%]` / raw `-0.10 [-0.67, +0.47]` | `1.000` | `-88.4%` / `-2.0%` / `-74.7%` |
+| **`Gate::TUNED` (`sync_confirmed, nap = 96`)** | **`-21.1% [-39.8%, +3.4%]`** | **`-35.3% [-50.9%, -14.8%]`** | **`+4.1% [-15.8%, +28.8%]` / raw `+0.00 [-0.35, +0.35]`** | **`1.000`** | **`-88.2%` / `-34.9%` / `-82.7%`** |
+| `sync_confirmed, nap = 128` | `-11.9% [-22.9%, +0.7%]` | `-22.5% [-39.2%, -1.0%]` | `+28.2% [+0.6%, +63.3%]` / raw `+0.40 [+0.04, +0.76]` | `1.000` | `-91.6%` / `-52.5%` / `-55.5%` |
+
+`Gate::TUNED` stays **off by default** (`Recall::gate: None`, `D1`, `D20`, `D30`), with `D71`'s 4 marks unrecast (`D13`) and zero fresh seeds allocated (`7701+` requires Nano's separate OK, `D14`).

@@ -255,6 +255,23 @@ pub struct Gate {
     pub threshold: f64,
     /// Squares active memory holds; the oldest drops out.
     pub span: usize,
+    /// Optional periodic consolidation clock in awake steps (`None` = nap only
+    /// when `diary` reaches capacity, preserving PR #19 / `D71` bit-for-bit, `D284`).
+    pub nap_every: Option<u64>,
+    /// Clears stale `fast` entries when a sighting confirms `long_term` and
+    /// rehearses confirmed `(Pos, Cell)` sightings into `ctx.map` on sleep (`#1902`, `D284`).
+    pub sync_confirmed: bool,
+}
+
+impl Gate {
+    /// Store-consistent periodic-nap candidate tuned on spent seeds 101-110
+    /// (card #1902, D284).
+    pub const TUNED: Self = Self {
+        threshold: 0.05,
+        span: 2 * VIEW * VIEW,
+        nap_every: Some(96),
+        sync_confirmed: true,
+    };
 }
 
 impl Default for Gate {
@@ -262,6 +279,8 @@ impl Default for Gate {
         Self {
             threshold: 0.05,
             span: 2 * VIEW * VIEW,
+            nap_every: None,
+            sync_confirmed: false,
         }
     }
 }
@@ -591,6 +610,10 @@ pub struct Memory {
     /// Decay owed since the last sleep under earlier rates, and the step
     /// the current rate took over: the last sleep, or a later dial turn.
     owed: (f64, u64),
+    /// Step of the most recent consolidation (immune to `set_decay` dial turns, `D284`).
+    last_consolidated: u64,
+    /// Compact tally of confirmed `(Pos, Cell, count <= 8)` sightings for `sync_confirmed` (`D284`).
+    confirmed_cells: Vec<(Pos, Cell, u32)>,
     /// Doubt: sightings of misfit, less sightings of fit since, and the step
     /// it began.
     lost: usize,
@@ -652,6 +675,8 @@ impl Memory {
             active: 0,
             t: 0,
             owed: (0.0, 0),
+            last_consolidated: 0,
+            confirmed_cells: Vec::new(),
             lost: 0,
             lost_since: 0,
             doubt: (0, 0),
@@ -693,6 +718,7 @@ impl Memory {
         self.completer = old.completer;
         self.t = old.t;
         self.owed = (0.0, old.t);
+        self.last_consolidated = old.t;
         self.traffic = old.traffic;
         self.dreamer = old.dreamer;
         self.awake = old.awake;
@@ -961,8 +987,17 @@ impl Memory {
                 ctx.map.learn(at, Cell::Food);
             }
         }
+        let sync_confirmed = self.recall.gate.is_some_and(|g| g.sync_confirmed);
+        if sync_confirmed {
+            for &(at, cell, count) in &self.confirmed_cells {
+                for _ in 0..count {
+                    ctx.map.learn(at, cell);
+                }
+                rehearsed.insert(at);
+            }
+        }
         for &at in &self.confirmed {
-            if rehearsed.insert(at) {
+            if rehearsed.insert(at) || sync_confirmed {
                 *ctx.stiffness.entry(at).or_insert(0) += 1;
             }
         }
@@ -978,8 +1013,10 @@ impl Memory {
         self.fast.clear();
         self.working.clear();
         self.confirmed.clear();
+        self.confirmed_cells.clear();
         self.tally.clear();
         self.owed = (0.0, self.t);
+        self.last_consolidated = self.t;
     }
 
     fn teach(&mut self, (last, age, said, sensed): Sample, weight: f64) {
@@ -1326,7 +1363,19 @@ impl WorldModel for Memory {
         }
         self.t += 1;
         self.reconsider(obs.view.len());
-        if self.diary.len() >= self.recall.capacity * obs.view.len() {
+        let due_by_clock = self.lost == 0
+            && self
+                .recall
+                .gate
+                .and_then(|g| g.nap_every)
+                .is_some_and(|every| {
+                    self.t.saturating_sub(self.last_consolidated) >= every
+                        && (!self.diary.is_empty()
+                            || !self.meals.is_empty()
+                            || !self.tally.is_empty()
+                            || !self.confirmed.is_empty())
+                });
+        if self.diary.len() >= self.recall.capacity * obs.view.len() || due_by_clock {
             self.traffic.naps += 1;
             self.consolidate();
         }
@@ -1369,6 +1418,17 @@ impl WorldModel for Memory {
             let state = before.map(|s| (s.last, t - s.since, s.said));
             self.diary.push((at, sensed, state, surprise));
         } else {
+            if self.recall.gate.is_some_and(|g| g.sync_confirmed) {
+                self.fast.remove(&at);
+                match self
+                    .confirmed_cells
+                    .iter_mut()
+                    .find(|(p, c, _)| *p == at && *c == sensed)
+                {
+                    Some((_, _, n)) => *n = (*n + 1).min(8),
+                    None => self.confirmed_cells.push((at, sensed, 1)),
+                }
+            }
             self.confirmed.insert(at);
             if let Some(s) = before {
                 // Fair mix teaches a confirmation at its own age, not its
@@ -2004,6 +2064,7 @@ mod tests {
                 gate: Some(Gate {
                     threshold: 0.1,
                     span,
+                    ..Gate::default()
                 }),
                 ..Recall::default()
             },
@@ -2511,5 +2572,78 @@ mod tests {
         assert!(counts.splices > 0, "{counts:?}");
         assert!(counts.kept > 0 && counts.kept <= counts.squares);
         assert_eq!(out.len() as u64, counts.kept);
+    }
+
+    #[test]
+    fn sync_confirmed_clears_stale_fast_shadow_and_periodic_nap_respects_doubt_and_decay_turn() {
+        let mut m = Memory::new(
+            Rates::default(),
+            Recall {
+                capacity: 1_000,
+                patterns: false,
+                gate: Some(Gate {
+                    threshold: 0.1,
+                    span: 9,
+                    nap_every: Some(4),
+                    sync_confirmed: true,
+                }),
+                ..Recall::default()
+            },
+        );
+        // Consolidate Food at ORIGIN into ctx.map.
+        let mut v_food = [Cell::Empty; VIEW * VIEW];
+        v_food[Observation::CENTER] = Cell::Food;
+        for _ in 0..5 {
+            for _ in 0..10 {
+                m.observe(&at(ORIGIN, v_food));
+            }
+            m.sleep();
+        }
+        assert_eq!(m.believes(ORIGIN), Some(Cell::Food));
+
+        // 1) Surprising Empty sighting writes `fast[ORIGIN] = Empty`.
+        m.observe(&at(ORIGIN, [Cell::Empty; VIEW * VIEW]));
+        assert!(m.fast.contains_key(&ORIGIN));
+
+        // 2) Confirming Food sighting (`!written`) removes stale `fast[ORIGIN]` so
+        // scrolling ORIGIN out of `working` (`span = 9`) exposes `ctx.map`'s Food!
+        m.observe(&at(ORIGIN, v_food));
+        assert!(
+            !m.fast.contains_key(&ORIGIN),
+            "stale fast entry must be cleared on confirmation"
+        );
+        m.observe(&at(FAR, [Cell::Empty; VIEW * VIEW]));
+        assert!(
+            m.in_mind(ORIGIN).is_none(),
+            "scrolled out of working span=9"
+        );
+        assert_eq!(
+            m.believes(ORIGIN),
+            Some(Cell::Food),
+            "stale fast Empty must not shadow confirmed Food in ctx.map"
+        );
+
+        // 3) Turning decay dial mid-day must not reset `last_consolidated`, and
+        // periodic naps must wait while `lost > 0` (in doubt) until doubt drains to 0.
+        m.set_decay(1e-4);
+        m.lost = 18;
+        let naps_before = m.traffic().naps;
+        m.observe(&at(FAR, [Cell::Empty; VIEW * VIEW]));
+        assert_eq!(
+            m.lost, 9,
+            "one fitting 9-square step drains doubt from 18 to 9"
+        );
+        assert_eq!(
+            m.traffic().naps,
+            naps_before,
+            "must not periodic-nap while still in doubt"
+        );
+        m.observe(&at(FAR, [Cell::Empty; VIEW * VIEW]));
+        assert_eq!(m.lost, 0, "second fitting 9-square step drains doubt to 0");
+        assert_eq!(
+            m.traffic().naps,
+            naps_before + 1,
+            "periodic nap fires once doubt clears"
+        );
     }
 }

@@ -154,3 +154,28 @@ smaller weight, then a new card and a new block (needs Nano's OK).
 
 #444's judging block **5901-6100 is spent**. Next fresh from this card:
 none allocated. #1189 (PR #92) holds 4301-4500.
+
+## Post-`D230` hunger-gated fix on spent `101–110` (card #1998, `D283`)
+
+`D230` (`5901–6100`, **SPENT**) showed learning-progress curiosity cleared adaptation (`M3` `F` meals `-1.5%` *met*, `M5` `W` steps `-11.4%` *met*) and pulled away from noise (`-14.6%`), while missing solely on immediate post-change sleeps (`M2` `F` sleeps `+30.6%`, `M6` `W` sleeps `+29.4%`) because linear `1 - hunger` at `weight = 5.0` kept exploring while moderately hungry (`hunger = 0.4..0.7`).
+
+`Curiosity` adds strictly local `hunger_power: i32` (`1` in `Curiosity::default()` so historical `D165`/`D230` behaviour stays bit-for-bit identical; `Curiosity::TUNED = { weight: 3.0, block: 4, window: 40, check: 10, hunger_power: 4 }`), scaling `c.bonus(at)` in `Apprentice::novelty` by `(1 - hunger)^hunger_power` (`crate::math::powi`, `D241`). All 4 deterministic unit marks hold unchanged (`(1 - 0)^4 = 1` at `hunger = 0`, `(1 - 1)^4 = 0` at `hunger = 1`, `0` gain on noise and mastered blocks), and `src/bin/curiosity_judge.rs` locks spent `5901..=6100` in fail-closed `SPENT_BLOCKS` (`D14`, `D225`).
+
+Disclosed `3,000`-step bush + noise grid on spent seeds `101–110` (spent seeds only, no verdict):
+
+| Candidate (`101–110`, `3,000` bush steps) | `bush_sleeps` (reported) | `bush_meals` (reported) | `M7` noise steps (`<= -10%`) | `M8` twin steps (`<= +10%`) |
+|---|---|---|---|---|
+| `D230` `Curiosity::default()` (`w = 5.0, p = 1, win = 40`) | `+10.2% [-2.0%, +24.0%]` | `-2.3%` | `-1.4% [-44.0%, +73.6%]` | `+15.9% [-26.7%, +83.3%]` |
+| `Grid-1` (`w = 3.0, p = 3, win = 40`) | `+2.9% [-6.8%, +13.7%]` | `-1.0%` | `-2.2% [-33.2%, +43.2%]` | `+10.7% [-10.3%, +36.5%]` |
+| **`Grid-2` `Curiosity::TUNED` (`w = 3.0, p = 4, win = 40`)** | **`+8.0% [-2.4%, +19.5%]`** | **`-1.5%`** | **`-42.4% [-68.7%, +5.9%]`** | **`-2.7% [-13.2%, +8.9%]`** |
+| `Grid-3` (`w = 4.0, p = 4, win = 80`) | `-1.3% [-14.4%, +13.8%]` | `-0.5%` | `-10.9% [-33.5%, +19.3%]` | `+11.5% [-15.4%, +47.0%]` |
+| `Grid-4` (`w = 2.5, p = 4, win = 80`) | `-0.8% [-11.3%, +11.0%]` | `-1.1%` | `+12.6% [-25.0%, +69.2%]` | `+16.9% [-15.3%, +61.2%]` |
+
+Full `20,000 + 10,000` `Change::Food` and `Change::Walls` adaptation suite (`Marks 1–6`, unrecast `D229` bars) on spent seeds `101–110`:
+
+| Candidate (`101–110`, `20k + 10k`) | `M1` `F` adapt (`<= +10%`) | `M2` `F` sleeps 1–2k (`<= +10%`) | `M3` `F` meals 1–2k (`>= -10%`) | `M4` `F` sleeps 8k–10k (`<= +10%`) | `M5` `W` adapt (`<= +10%`) | `M6` `W` sleeps 1–2k (`<= +10%`) |
+|---|---|---|---|---|---|---|
+| **`Curiosity::TUNED` (`w = 3.0, p = 4, win = 40`)** | `+18.5% [-10.1%, +56.0%]` | **`+0.9% [-19.6%, +26.6%]`** | **`+0.3% [-1.1%, +1.7%]`** | **`-15.4% [-27.3%, -1.6%]`** | **`-17.2% [-35.0%, +5.5%]`** | **`-26.1% [-50.0%, +9.3%]`** |
+| `Grid-3` (`w = 4.0, p = 4, win = 80`) | `-7.0% [-24.3%, +14.2%]` | `+16.2% [-17.7%, +64.1%]` | `-1.2% [-3.3%, +0.9%]` | `+47.0% [-3.5%, +124.0%]` | `-44.9% [-68.1%, -4.8%]` | `-39.2% [-57.5%, -12.9%]` |
+
+`Curiosity::TUNED` stays **off by default** (`Apprentice.curious: None`, `D1`, `D30`), with `D229`'s 8 pinned marks unrecast (`D13`) and zero fresh seeds allocated (`7701+` requires Nano's separate OK, `D14`).

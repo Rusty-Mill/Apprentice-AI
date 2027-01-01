@@ -20,18 +20,24 @@ use apprentice::noise::{Fixture, busiest};
 use apprentice::sim::Event;
 
 const USAGE: &str = "\
-usage: curiosity_judge --range LIST [--out DIR]
+usage: curiosity_judge --range LIST [--weight W] [--block B] [--window N] [--check N] [--hunger-power P] [--out DIR]
        curiosity_judge --merge DIR [--expect FROM-TO]
 
 Lives each seed with R (no curiosity) and C (progress curiosity, default
-settings) and writes DIR/curiosity.csv (default DIR: runs/curiosity). --merge
-reads every DIR/*/curiosity.csv and prints each mark's interval; the pinned
-reading only when the seeds are exactly 5901-6100, else no reading.";
+settings unless overridden on spent tuning seeds) and writes DIR/curiosity.csv
+(default DIR: runs/curiosity). Historical block 5901-6100 is SPENT (D230) and
+locked fail-closed against live reruns (D14, D283); --merge reads every
+DIR/*/curiosity.csv and prints a reading only on an active allocated block.";
 
 type Error = Box<dyn std::error::Error>;
 
-/// The block allocated to this judgment (D-row in docs/curiosity).
-const JUDGED: std::ops::RangeInclusive<u64> = 5901..=6100;
+/// Historical judging blocks already SPENT once: live simulation touching any
+/// seed in these ranges fails closed (D13, D14, D225, D230, D283).
+const SPENT_BLOCKS: &[(std::ops::RangeInclusive<u64>, &str)] =
+    &[(5901..=6100, "D228, D230, run 51513717479")];
+
+/// Active allocated 200-seed judging blocks, each locked to its candidate settings.
+const BLOCKS: &[(std::ops::RangeInclusive<u64>, Curiosity)] = &[];
 const WARMUP: usize = 20_000;
 const AFTER: usize = 10_000;
 const WINDOW: usize = 2_000;
@@ -56,18 +62,17 @@ const ARMS: [&str; 2] = ["R", "C"];
 
 type Values = [f64; MEASURES.len()];
 
-fn mind(seed: u64, curious: bool) -> Result<Learner, String> {
+fn mind(seed: u64, curious: Option<Curiosity>) -> Result<Learner, String> {
     let mind = Setting::from(Recall::default()).mind(seed);
-    if curious {
-        mind.curious(Curiosity::default())
-    } else {
-        Ok(mind)
+    match curious {
+        Some(c) => mind.curious(c),
+        None => Ok(mind),
     }
 }
 
 /// Steps to adapt, sleeps and meals in steps 1-2,000, sleeps in the last
 /// 2,000, after `change`.
-fn changed(seed: u64, curious: bool, change: Change) -> Result<[f64; 4], Error> {
+fn changed(seed: u64, curious: Option<Curiosity>, change: Change) -> Result<[f64; 4], Error> {
     let setup = Setup {
         config: life::bushes(),
         seed,
@@ -98,7 +103,7 @@ fn changed(seed: u64, curious: bool, change: Change) -> Result<[f64; 4], Error> 
 /// One life of the noise fixture: (sleeps, meals, visits per block).
 fn fixture(
     seed: u64,
-    curious: bool,
+    curious: Option<Curiosity>,
     noise: Option<apprentice::noise::Block>,
 ) -> Result<Fixture, Error> {
     let mut f = Fixture::new(mind(seed, curious)?, seed, noise);
@@ -106,23 +111,23 @@ fn fixture(
     Ok(f)
 }
 
-fn bush(seed: u64, curious: bool) -> Result<(Fixture, [f64; 2]), Error> {
+fn bush(seed: u64, curious: Option<Curiosity>) -> Result<(Fixture, [f64; 2]), Error> {
     let mut f = Fixture::new(mind(seed, curious)?, seed, None);
     let seen = life::behave(&mut f, life::bushes(), seed, BUSH_STEPS)?;
     Ok((f, [f64::from(seen.sleeps), f64::from(seen.meals)]))
 }
 
 /// Both arms' values for one seed.
-fn one(seed: u64) -> Result<[Values; 2], Error> {
-    let (r_free, r_bush) = bush(seed, false)?;
-    let (_, c_bush) = bush(seed, true)?;
+fn one(seed: u64, cfg: Curiosity) -> Result<[Values; 2], Error> {
+    let (r_free, r_bush) = bush(seed, None)?;
+    let (_, c_bush) = bush(seed, Some(cfg))?;
     let (noise, twin) = busiest(&r_free.visits).ok_or(format!("seed {seed}: too few blocks"))?;
     let mut out = [[0.0; MEASURES.len()]; 2];
-    for (i, curious) in [false, true].into_iter().enumerate() {
-        let f = changed(seed, curious, Change::Food)?;
-        let w = changed(seed, curious, Change::Walls)?;
-        let [sleeps, meals] = if curious { c_bush } else { r_bush };
-        let n = fixture(seed, curious, Some(noise))?;
+    for (i, arm) in [None, Some(cfg)].into_iter().enumerate() {
+        let f = changed(seed, arm, Change::Food)?;
+        let w = changed(seed, arm, Change::Walls)?;
+        let [sleeps, meals] = if arm.is_some() { c_bush } else { r_bush };
+        let n = fixture(seed, arm, Some(noise))?;
         let visits = |b| f64::from(n.visits.get(&b).copied().unwrap_or(0));
         out[i] = [
             f[0],
@@ -140,7 +145,7 @@ fn one(seed: u64) -> Result<[Values; 2], Error> {
     Ok(out)
 }
 
-fn lives(seeds: &[u64]) -> Result<Vec<(u64, [Values; 2])>, Error> {
+fn lives(seeds: &[u64], cfg: Curiosity) -> Result<Vec<(u64, [Values; 2])>, Error> {
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
     let chunk = seeds.len().div_ceil(workers).max(1);
     let parts: Vec<Result<Vec<_>, String>> = std::thread::scope(|scope| {
@@ -149,7 +154,7 @@ fn lives(seeds: &[u64]) -> Result<Vec<(u64, [Values; 2])>, Error> {
             .map(|part| {
                 scope.spawn(move || {
                     part.iter()
-                        .map(|&s| one(s).map(|v| (s, v)).map_err(|e| e.to_string()))
+                        .map(|&s| one(s, cfg).map(|v| (s, v)).map_err(|e| e.to_string()))
                         .collect()
                 })
             })
@@ -328,8 +333,30 @@ fn reading(all: Verdict) -> &'static str {
     }
 }
 
+fn check_live_seeds(seeds: &[u64], cfg: &Curiosity) -> Result<(), String> {
+    if let Some((r, why)) = SPENT_BLOCKS
+        .iter()
+        .find(|(r, _)| seeds.iter().any(|s| r.contains(s)))
+    {
+        return Err(format!(
+            "judging block {r:?} is already spent ({why}); fix-forward runs require a newly allocated fresh block (D13, D14, D283)"
+        ));
+    }
+    if let Some((r, expected)) = BLOCKS
+        .iter()
+        .find(|(r, expected)| seeds.iter().any(|s| r.contains(s)) && cfg != expected)
+    {
+        return Err(format!(
+            "judging block {r:?} runs only its pinned Curiosity settings {expected:?}"
+        ));
+    }
+    Ok(())
+}
+
 fn report(rows: &[(u64, [Values; 2])]) -> Result<(), Error> {
-    let judged = rows.iter().map(|r| r.0).eq(JUDGED);
+    let judged = BLOCKS
+        .iter()
+        .any(|(r, _)| rows.iter().map(|row| row.0).eq(r.clone()));
     println!(
         "curiosity: C vs R, paired, seeds {}..{} ({})",
         rows[0].0,
@@ -351,19 +378,35 @@ fn report(rows: &[(u64, [Values; 2])]) -> Result<(), Error> {
     if judged {
         println!("{}", reading(all));
     } else {
-        println!("Not the judged block {JUDGED:?}: no reading");
+        println!(
+            "Not an active allocated judging block (5901..=6100 is spent under D230): no reading"
+        );
     }
     Ok(())
 }
 
-fn execute(args: &[String]) -> Result<(), Error> {
+struct CliArgs {
+    range: Option<Vec<u64>>,
+    merge: Option<PathBuf>,
+    expect: Option<(u64, u64)>,
+    cfg: Curiosity,
+    out: PathBuf,
+}
+
+fn parse_cli(args: &[String]) -> Result<CliArgs, Error> {
     let (mut range, mut merge, mut expect) = (None, None, None);
+    let mut cfg = Curiosity::default();
     let mut out = PathBuf::from("runs/curiosity");
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let value = it.next().ok_or(format!("{flag} needs a value"))?;
         match flag.as_str() {
             "--range" => range = Some(seed_list(value)?),
+            "--weight" => cfg.weight = value.parse()?,
+            "--block" => cfg.block = value.parse()?,
+            "--window" => cfg.rule.window = value.parse()?,
+            "--check" => cfg.rule.check = value.parse()?,
+            "--hunger-power" => cfg.hunger_power = value.parse()?,
             "--out" => out = PathBuf::from(value),
             "--merge" => merge = Some(PathBuf::from(value)),
             "--expect" => {
@@ -373,14 +416,32 @@ fn execute(args: &[String]) -> Result<(), Error> {
             _ => return Err(format!("unknown flag: {flag}").into()),
         }
     }
-    if let Some(dir) = merge {
-        return report(&merged(&dir, expect)?);
+    apprentice::curiosity::Progression::new(cfg)?;
+    if let Some(ref seeds) = range
+        && merge.is_none()
+    {
+        check_live_seeds(seeds, &cfg)?;
     }
-    let seeds = range.ok_or("--range or --merge is required")?;
+    Ok(CliArgs {
+        range,
+        merge,
+        expect,
+        cfg,
+        out,
+    })
+}
+
+fn execute(args: &[String]) -> Result<(), Error> {
+    let cli = parse_cli(args)?;
+    if let Some(dir) = cli.merge {
+        return report(&merged(&dir, cli.expect)?);
+    }
+    let seeds = cli.range.ok_or("--range or --merge is required")?;
     if seeds.is_empty() {
         return Err("--range is empty".into());
     }
-    let all = lives(&seeds)?;
+    let out = cli.out;
+    let all = lives(&seeds, cli.cfg)?;
     fs::create_dir_all(&out)?;
     fs::write(out.join("curiosity.csv"), csv(&all))?;
     if all.len() >= 2 {
@@ -460,9 +521,24 @@ mod tests {
     }
 
     #[test]
-    fn only_the_exact_block_gets_a_reading() {
+    fn only_the_exact_block_gets_a_reading_and_spent_block_fails_closed() {
         assert!(reading(Verdict::Met).contains("flip may be offered"));
         assert!(reading(Verdict::Missed).contains("fix"));
         assert_eq!(worst(Verdict::Met, Verdict::Unclear), Verdict::Unclear);
+        let a = |xs: &[&str]| xs.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+        assert!(
+            parse_cli(&a(&["--range", "5901-5925"])).is_err(),
+            "spent 5901..=6100 must refuse live reruns"
+        );
+        let cli = parse_cli(&a(&[
+            "--range",
+            "101-110",
+            "--weight",
+            "3.0",
+            "--hunger-power",
+            "4",
+        ]))
+        .unwrap();
+        assert_eq!(cli.cfg, Curiosity::TUNED);
     }
 }

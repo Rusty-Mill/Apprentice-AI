@@ -25,6 +25,26 @@ pub struct Curiosity {
     pub block: i32,
     /// Windows, in observations of one block.
     pub rule: Rule,
+    /// Exponent (`>= 1`) on `(1 - hunger)` gating exploratory utility
+    /// (`1` = linear `D165`/`D230` default; `4` = `Curiosity::TUNED`, `D283`).
+    pub hunger_power: i32,
+}
+
+impl Curiosity {
+    /// Hunger-gated candidate tuned on spent seeds 101-110 (card #1998, D283).
+    pub const TUNED: Self = Self {
+        weight: 3.0,
+        block: 4,
+        rule: Rule {
+            window: 40,
+            check: 10,
+            eps: 0.02,
+            hold: 2,
+            low: 0.188,
+            margin: 0.1,
+        },
+        hunger_power: 4,
+    };
 }
 
 impl Default for Curiosity {
@@ -37,6 +57,7 @@ impl Default for Curiosity {
                 check: 10,
                 ..Rule::default()
             },
+            hunger_power: 1,
         }
     }
 }
@@ -76,6 +97,12 @@ impl Progression {
         if set.block < 1 {
             return Err("block must be at least 1".into());
         }
+        if set.hunger_power < 1 {
+            return Err("hunger_power must be at least 1".into());
+        }
+        if !set.weight.is_finite() || set.weight < 0.0 {
+            return Err("weight must be finite and non-negative".into());
+        }
         Ok(Self {
             set,
             blocks: HashMap::new(),
@@ -111,6 +138,23 @@ impl Progression {
     /// The utility curiosity adds for `at`: weight times gain.
     pub fn bonus(&self, at: Pos) -> f64 {
         self.set.weight * self.gain(at)
+    }
+
+    /// Satiety exponent (`>= 1`) gating exploratory utility (`D283`).
+    pub fn hunger_power(&self) -> i32 {
+        self.set.hunger_power
+    }
+
+    /// Exploratory utility gated by local satiety `(1 - hunger)^hunger_power`
+    /// (`D165`, `D241`, `D283`). At `hunger_power == 1`, executes the exact
+    /// linear `bonus(at) * (1.0 - hunger)` product.
+    pub fn gated_bonus(&self, at: Pos, hunger: f64) -> f64 {
+        if self.set.hunger_power <= 1 {
+            self.bonus(at) * (1.0 - hunger)
+        } else {
+            let satiety = (1.0 - hunger).clamp(0.0, 1.0);
+            self.bonus(at) * crate::math::powi(satiety, self.set.hunger_power)
+        }
     }
 
     /// Forgets all progress, as at birth.
@@ -153,6 +197,33 @@ mod tests {
             ..Curiosity::default()
         };
         assert!(Progression::new(bad).is_err());
+        let bad_power = Curiosity {
+            hunger_power: 0,
+            ..Curiosity::default()
+        };
+        assert!(Progression::new(bad_power).is_err());
+        assert_eq!(Curiosity::TUNED.rule, Curiosity::default().rule);
+    }
+
+    #[test]
+    fn steeper_hunger_power_curbs_mid_hunger_bonus_while_keeping_endpoints() {
+        let mut linear = Progression::new(Curiosity {
+            weight: 3.0,
+            hunger_power: 1,
+            ..Curiosity::default()
+        })
+        .unwrap();
+        let mut quartic = Progression::new(Curiosity::TUNED).unwrap();
+        learn(&mut linear, LEARNABLE, 100);
+        learn(&mut quartic, LEARNABLE, 100);
+        assert!(
+            (quartic.gated_bonus(LEARNABLE, 0.0) - linear.gated_bonus(LEARNABLE, 0.0)).abs()
+                < 1e-12
+        );
+        assert_eq!(quartic.gated_bonus(LEARNABLE, 1.0), 0.0);
+        let mid_lin = linear.gated_bonus(LEARNABLE, 0.5);
+        let mid_q = quartic.gated_bonus(LEARNABLE, 0.5);
+        assert!((mid_q - mid_lin * 0.125).abs() < 1e-12, "0.5^4 vs 0.5^1");
     }
 
     #[test]
