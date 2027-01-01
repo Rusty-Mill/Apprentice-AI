@@ -438,3 +438,24 @@ judged 200-seed blocks (`D160` uncapped `3501–3700` → `D225` `cap = 100` `55
 vs `D225` (`+0.056` *decayed* → `+0.032` *held* → `+0.007` *held*). Per `D1`, `D13`,
 and `D14`, `5701–5900` is spent, `Trace` remains `None` by default, and any further
 fix or re-judge on a new fresh block (`7501+`) requires Nano's OK (`D151`).
+
+### Post-`D267` spent-facing-seed diagnosis & contrast-gated trace (`D281`)
+
+To diagnose `D267`'s `192/200` (`+0.960 [+0.930, +0.977]`, *unclear* at `bottom >= 0.95`) Mark 2 boundary without touching any fresh seed (`D14`), `Life::TRACED` was evaluated across **`40` spent facing seeds** (`1..=30` and `201..=210`, `SPEC.md § Seeds`):
+
+- `Life::TRACED` passed Mark 1 on `39/40` and Mark 2 on `39/40` (`97.5%`, matching `D267`'s `96.0%`).
+- The sole Mark 2 miss across all `40` spent seeds was seed `9` (`bump1 = 1.000`, `C = (0.940, 0.930, 0.974)`, `B = (1.000, 1.000, 0.998)`, `walk = 0.992 -> 0.977`), which recruited **`7` clean prototypes with `0.00` prototype error on all 5 true box looks (`L0..L4`)** — disproving `CENTRE + DARK` prototype fusion (`0/40` seeds fused) and isolating `step_traced`'s flat-contrast fallback (`max_s <= min_s + 1e-6`), which injected uniform credit on dark-to-dark exits and rescaled/diluted place-specific counts under `cap = 100.0`.
+- **Contrast-gated trace (`Trace.skip_flat = true`, `Trace::CONTRAST` / `walls::Life::CONTRAST`, `--skip-flat`)**: skips `self.add` whenever `max_s <= min_s + 1e-6` while retaining and decaying the trace (`Trace::TUNED` keeps `skip_flat: false` so `Life::TRACED` stays bit-for-bit reproducible; `Clones::new` and `Hippo` stay untouched, `D1`, `D30`).
+
+Disclosed variants evaluated across spent `201–210` (`10` seeds) and all `40` spent facing seeds (`1..=30, 201..=210`, spent seeds only, no verdict):
+
+| Variant tried (`1..=30, 201..=210`) | `201–210` M1 / M2 | All `40` M1 / M2 | Mean `C` `one-ahead` | Min `B` `one-ahead` | Walking drop [90%] | Disposition |
+|---|---|---|---|---|---|---|
+| `Life::TRACED` (`cap = 100, skip_flat = false`) | `10/10`, `10/10` | `39/40`, `39/40` | `0.9863` | `0.980` | `+0.008 [+0.005, +0.011]` held | `D267` baseline |
+| **`V1` `Life::CONTRAST` (`cap = 100, skip_flat = true`)** | **`10/10`, `10/10`** | **`39/40`, `39/40`** | **`0.9870`** | **`0.980`** | **`+0.008 [+0.005, +0.011]` held** | **Adopted off by default (`D281`)** |
+| `V2` `ProtoSplit` (`cap = 100, min_lr = 0.01, ema = 1.80, d = 2.60`) | `10/10`, `9/10` | `39/40`, `37/40` | `0.9843` | `0.900` | `+0.008 [+0.004, +0.011]` held | Rejected (degrades `B1` & `M2`) |
+| `V3` `ProtoSplit + skip_flat` (`cap = 100`) | `10/10`, `9/10` | `39/40`, `37/40` | `0.9845` | `0.900` | `+0.007 [+0.004, +0.010]` held | Rejected |
+| `V4` `ProtoSplit + skip_flat` (`cap = 150`) | `10/10`, `9/10` | `37/40`, `36/40` | `0.9793` | `0.900` | `+0.010 [+0.006, +0.014]` held | Rejected |
+| `V5` `ProtoSplit + skip_flat + pow2` (`cap = 150`) | `10/10`, `9/10` | `40/40`, `36/40` | `0.9852` | `0.870` | `+0.003 [-0.002, +0.007]` held | Rejected |
+
+Spent block `5701..=5900` is locked in fail-closed `SPENT_BLOCKS` alongside `3501..=3700` and `5501..=5700` (`src/bin/walls.rs`, `D14`, `D225`); `BLOCKS` is empty until Nano allocates a fresh `7701+` block.

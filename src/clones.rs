@@ -46,20 +46,32 @@ pub struct Settings {
 }
 
 /// Settings for the optional same-heading view-change eligibility trace
-/// (card #1983, D247, `docs/walls` § Place loss across edge bumps).
+/// (card #1983, D247, D281, `docs/walls` § Place loss across edge bumps).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Trace {
     /// Multiplicative decay on each same-ring view change (`0.0..=1.0`).
     pub decay: f64,
     /// Minimum count kept on each column when a row is scaled back to `cap`.
     pub floor: f64,
+    /// Skip `add` when within-view target-clone contrast vanishes
+    /// (`max_s <= min_s + 1e-6`), preventing flat dark-to-dark exits from
+    /// diluting place-specific counts under `cap` (D281).
+    pub skip_flat: bool,
 }
 
 impl Trace {
-    /// Candidate tuned on spent seeds 201-210 (D247).
+    /// Candidate tuned on spent seeds 201-210 and judged once on 5701-5900 (D247, D267).
     pub const TUNED: Self = Self {
         decay: 1.0,
         floor: 1e-4,
+        skip_flat: false,
+    };
+
+    /// Contrast-gated follow-up candidate evaluated on spent facing seeds 1-30 and 201-210 (D281).
+    pub const CONTRAST: Self = Self {
+        decay: 1.0,
+        floor: 1e-4,
+        skip_flat: true,
     };
 }
 
@@ -455,19 +467,25 @@ impl Clones {
             let min_s = raw.iter().copied().fold(f64::INFINITY, f64::min);
             let max_s = raw.iter().copied().fold(0.0_f64, f64::max);
             let span_start = self.span(entry.view).start;
-            let credit: Vec<(usize, usize, f64)> = if max_s > min_s + 1e-6 {
-                self.credit_into(&entry.belief, entry.motor, entry.view, |j| {
-                    (raw[j - span_start] - min_s).max(0.0)
-                })
-            } else {
-                self.credit_into(&entry.belief, entry.motor, entry.view, |j| {
-                    raw[j - span_start]
-                })
+            if max_s > min_s + 1e-6 {
+                let credit: Vec<(usize, usize, f64)> = self
+                    .credit_into(&entry.belief, entry.motor, entry.view, |j| {
+                        (raw[j - span_start] - min_s).max(0.0)
+                    })
+                    .into_iter()
+                    .map(|(i, j, x)| (i, j, x * entry.weight))
+                    .collect();
+                self.add(entry.motor, credit);
+            } else if !tr.skip_flat {
+                let credit: Vec<(usize, usize, f64)> = self
+                    .credit_into(&entry.belief, entry.motor, entry.view, |j| {
+                        raw[j - span_start]
+                    })
+                    .into_iter()
+                    .map(|(i, j, x)| (i, j, x * entry.weight))
+                    .collect();
+                self.add(entry.motor, credit);
             }
-            .into_iter()
-            .map(|(i, j, x)| (i, j, x * entry.weight))
-            .collect();
-            self.add(entry.motor, credit);
 
             entry.weight *= tr.decay;
             if entry.weight >= TRACE_MIN_WEIGHT && next_ring == self.views[entry.view].1 {
@@ -733,6 +751,7 @@ mod tests {
         let tr = Trace {
             decay: 0.8,
             floor: 1e-3,
+            skip_flat: false,
         };
         let mut c = Clones::new(s, 7).with_cap(Some(5.0)).with_trace(Some(tr));
         // Recruit all four views: 0=v0(r0), 1=v1(r0), 2=v2(r1), 3=v3(r1).
@@ -797,6 +816,56 @@ mod tests {
         assert!(
             (8..12).any(|r| c.counts[2][r].iter().all(|&x| x >= tr.floor)),
             "rescaled rows under cap must clamp entries to >= floor"
+        );
+    }
+
+    #[test]
+    fn flat_contrast_exit_leaves_counts_untouched_when_skip_flat_is_on() {
+        let s = Settings {
+            look: 2,
+            ring: 2,
+            motors: 3,
+            clones: 4,
+            recruit: 0.2,
+            persist: 1.0,
+            jitter: 0.001,
+        };
+        let v0 = [1.0, 0.0, 1.0, 0.0];
+        let v1 = [-1.0, 0.0, 1.0, 0.0];
+        let v2 = [0.0, 1.0, 0.0, 1.0];
+
+        let run = |skip_flat: bool| {
+            let tr = Trace {
+                decay: 0.9,
+                floor: 1e-4,
+                skip_flat,
+            };
+            let mut c = Clones::new(s, 11).with_cap(Some(10.0)).with_trace(Some(tr));
+            c.start(&v0);
+            c.step(0, &v1);
+            c.step(2, &v2);
+            // Give every clone of v1 (4..8) identical outgoing forecast into v2 (8..12)
+            // so `max_s == min_s` (zero within-view contrast).
+            for j in 4..8 {
+                c.counts[2][j].fill(0.25);
+                c.sums[2][j] = c.counts[2][j].iter().sum();
+            }
+            c.cut(&v0);
+            let before = c.counts[0].clone();
+            c.step(0, &v1);
+            c.step(2, &v2);
+            (before, c.counts[0].clone())
+        };
+
+        let (before_flat, after_flat) = run(false);
+        assert_ne!(
+            before_flat, after_flat,
+            "skip_flat=false injects uniform fallback credit on zero-contrast exit"
+        );
+        let (before_skip, after_skip) = run(true);
+        assert_eq!(
+            before_skip, after_skip,
+            "skip_flat=true must skip count dilution when max_s <= min_s + 1e-6"
         );
     }
 }

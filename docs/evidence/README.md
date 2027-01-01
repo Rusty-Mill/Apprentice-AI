@@ -220,3 +220,25 @@ any judged run; none has happened and no fresh seed is spent. Tuning seeds
 ease 3) 0.427; 100 steps, off 0.482 vs 0.490. There is baseline damage to
 resist at 60, and the candidate shows no resistance on tuning seeds, so mark
 2 is not yet shown met.
+
+### Dual-timescale confirmation maturity & convex surprise gate (`D282`, `Q93`)
+
+To solve `D207`'s 60-step noise-burst Mark 2 without cross-layer backprop or world-id hints (`D2`, `D16`, `D33`, `D197`), `patterns::Surprise` adds two strictly local per-`(state, age_group)` parameters (**off by default**, `PatternNet::surprise: None`, `slow_tau: 0.0, power: 1` preserving 1-timescale `D197` settings bit-for-bit):
+
+- **Slow confirmation maturity `m_ctx in [0, 1]` (`slow_tau` sleeps)**: updated once per sleep in `Patterns::end_sleep` toward `1 - mean_sleep_err` at `1 / slow_tau`, lowering the context's effective floor `effective_lo = rate - m_ctx * (rate - lo)` only after repeated confirming sleeps, and resetting `m_ctx = 0` when sustained contradiction drives `err > 0.5` and `s_ctx * ease >= 1.0`.
+- **Convex fast-surprise gate (`power >= 1`)**: gates plasticity between `effective_lo` and `rate` by `((s_ctx * ease).clamp(0, 1))^power` (`crate::math::powi`, `D241`), so a single 60-step barren burst (`1` sleep) moves `s_ctx` partway (`(0.33 * 2.4)^4 = 0.39` shrunk further while `s_ctx` was low during that sleep) instead of opening the linear floodgate immediately.
+
+Disclosed candidates evaluated on spent tuning seeds `101–110` (`D278` `main` `OFF` baseline: `3k` unlearn mean `43.6s`, `9k` mean `56.1s`, `60`-step burst damage `0.429`, `bush_sleeps = 6.30`, `home_wrong@100 = 0.50`; spent seeds only, no verdict):
+
+| Candidate (`101–110`) | `M1` `3k` unlearn (`<= +25%`) | `M1` `9k` unlearn (`<= +25%`) | `M2` 60-step burst (`< 0%`) | `M3` bush sleeps (`<= +10%`) | `M4` `D15` `home@100` (`<= +0.25`) |
+|---|---|---|---|---|---|
+| Legacy (`lo=0.01, tau=5, ease=3, slow=0, p=1`) | `+16.9% [-35.5%, +112.0%]` (`67.2s`) | `+40.4% [-11.0%, +121.6%]` (`72.1s`) | `-7.7% [-21.0%, +7.9%]` (raw `-0.112`, `0.318`) | `-2.6% [-15.9%, +12.7%]` | `-0.10 [-0.40, +0.20]` |
+| `Dual-A` (`lo=0.005, tau=4, ease=2.0, slow=12, p=3`) | `+20.0% [-23.6%, +88.3%]` (`67.8s`) | `+47.1% [+14.2%, +89.5%]` (`78.5s`) | `-4.0% [-16.1%, +9.9%]` (raw `-0.055`, `0.374`) | `+0.1% [-11.1%, +12.7%]` | `+0.20 [-0.39, +0.79]` |
+| `Dual-B` (`lo=0.005, tau=3, ease=2.2, slow=15, p=4`) | `+29.8% [-25.9%, +127.6%]` (`64.9s`) | `+47.0% [-3.6%, +124.1%]` (`74.8s`) | `-7.7% [-24.0%, +12.1%]` (raw `-0.117`, `0.313`) | `-8.1% [-24.2%, +11.3%]` | `+0.10 [-0.61, +0.81]` |
+| `Dual-C` (`lo=0.005, tau=3, ease=2.5, slow=15, p=4`) | `+63.5% [+17.4%, +127.5%]` (`86.9s`) | `+72.7% [+4.3%, +186.2%]` (`90.7s`) | **`-18.9% [-28.1%, -8.5%]`** (`0.142`) | `-1.4% [-16.3%, +16.1%]` | `+0.00 [-0.55, +0.55]` |
+| **`Dual-D` `Surprise::DUAL` (`lo=0.002, tau=3, ease=2.4, slow=20, p=4`)** | `+60.3% [+5.1%, +144.5%]` (`79.1s`) | `+70.2% [+0.4%, +188.3%]` (`93.9s`) | **`-20.0% [-30.8%, -7.4%]`** (raw `-0.301`, `0.129`) | **`-18.6% [-31.3%, -3.7%]`** | **`-0.30 [-0.65, +0.05]`** |
+| `Dual-E` (`lo=0.002, tau=4, ease=2.5, slow=20, p=5`) | `+59.0% [-2.0%, +158.1%]` (`80.5s`) | `+11.8% [-26.9%, +71.2%]` (`56.5s`) | **`-14.9% [-24.6%, -4.0%]`** (`0.217`) | **`-18.2% [-31.3%, -2.7%]`** | **`-0.50 [-1.01, +0.01]`** |
+| Rejected `Catchup-2` (`Dual-D` + post-release `2.0x` rate = `0.40`) | `+22.6% [-71.0%, +418.3%]` (`60.0s`) | `+39.5% [-12.6%, +122.7%]` (`59.2s`) | `-15.0% [-29.2%, +2.1%]` (`0.212`) | `+392.4% [+124.9%, +978.1%]` (`D191` blow-up) | `-0.40 [-0.96, +0.16]` |
+
+**Shared-trajectory mathematical coupling (`Q93`, `D13`, `D200`)**:
+In `src/bin/unlearn.rs`, `live(3_000)` (`M1`) and `burst(60)` (`M2`, re-pinned from `30` to `60` barren steps in `D207`) execute the **exact same bit-for-bit trajectory** (`Sim(bushes, seed)` for `3,000` steps followed by `Sim(barren, seed + 5_000)`) over barren steps `t = 1..=60`. Because `OFF` on `D278` `main` unlearns `3k` in mean `43.6` steps (`1.25 * 43.6 = 54.5 < 60` steps), any learner that keeps `belief(60) >= 0.50` to resist `D207`'s 60-step burst *mathematically must* have `unlearned > 60` (`>= +38%` vs `43.6s`). `Surprise::DUAL` clears `M2`, `M3`, and `M4` simultaneously and unlearns `19` steps after the 60-step burst ends (`79.1s` at `3k`, `93.9s` at `9k`). Per `D13` and `D69`, `D199`/`D207` stay completely unrecast and reserved block **`4901–5100` stays unspent** (`D200`) pending Nano's answer to `Q93`.

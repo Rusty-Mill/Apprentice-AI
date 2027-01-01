@@ -20,7 +20,7 @@ use apprentice::sim::{Config, Event, Regrowth, Sim, SimError};
 use apprentice::world::{Cell, Pos};
 
 const USAGE: &str = "\
-usage: unlearn [--seeds N] [--from SEED] [--out DIR] [--lo RATE --tau N [--ease K]] [--burst STEPS]
+usage: unlearn [--seeds N] [--from SEED] [--out DIR] [--lo RATE --tau N [--ease K] [--slow-tau S] [--power P]] [--burst STEPS]
 
 Seeds FROM..FROM+N-1 (default 1..10). For upbringings of 1,000, 3,000 and
 9,000 steps in the bush world, prints how many seeds believed eaten bushes
@@ -176,7 +176,10 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
     let (mut seeds, mut from, mut out) = (10, 1, PathBuf::from("runs/unlearn"));
     let (mut lo, mut tau): (Option<f64>, Option<f64>) = (None, None);
     let mut only = None;
-    let mut ease = 1.0;
+    let mut ease: f64 = 1.0;
+    let mut slow_tau: f64 = 0.0;
+    let mut power: i32 = 1;
+    let (mut saw_slow, mut saw_power) = (false, false);
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let value = it.next().ok_or(format!("{flag} needs a value"))?;
@@ -187,6 +190,14 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
             "--out" => out = PathBuf::from(value),
             "--burst" => only = Some(value.parse().map_err(|_| format!("bad {flag}: {value}"))?),
             "--ease" => ease = value.parse().map_err(|_| format!("bad {flag}: {value}"))?,
+            "--slow-tau" => {
+                slow_tau = value.parse().map_err(|_| format!("bad {flag}: {value}"))?;
+                saw_slow = true;
+            }
+            "--power" => {
+                power = value.parse().map_err(|_| format!("bad {flag}: {value}"))?;
+                saw_power = true;
+            }
             "--lo" => lo = Some(value.parse().map_err(|_| format!("bad {flag}: {value}"))?),
             "--tau" => tau = Some(value.parse().map_err(|_| format!("bad {flag}: {value}"))?),
             _ => return Err(format!("unknown flag: {flag}")),
@@ -195,11 +206,24 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
     if seeds == 0 {
         return Err("--seeds must be positive".into());
     }
+    if !slow_tau.is_finite() || slow_tau < 0.0 {
+        return Err("--slow-tau must be finite and >= 0".into());
+    }
+    if power < 1 {
+        return Err("--power must be >= 1".into());
+    }
+    if (saw_slow || saw_power) && (lo.is_none() || tau.is_none()) {
+        return Err("--slow-tau and --power require --lo and --tau".into());
+    }
     let rule = match (lo, tau) {
         (None, None) => None,
-        (Some(lo), Some(tau)) if lo > 0.0 && lo <= 0.2 && tau >= 1.0 => {
-            Some(Surprise { lo, tau, ease })
-        }
+        (Some(lo), Some(tau)) if lo > 0.0 && lo <= 0.2 && tau >= 1.0 => Some(Surprise {
+            lo,
+            tau,
+            ease,
+            slow_tau,
+            power,
+        }),
         _ => return Err("--lo (0, 0.2] and --tau >= 1 go together".into()),
     };
     Ok((seeds, from, out, rule, only))
@@ -290,4 +314,37 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn parses_dual_timescale_surprise_and_rejects_orphan_flags() {
+        let (_, _, _, rule, _) = parse(&args(&[
+            "--from",
+            "101",
+            "--seeds",
+            "10",
+            "--lo",
+            "0.002",
+            "--tau",
+            "3.0",
+            "--ease",
+            "2.4",
+            "--slow-tau",
+            "20.0",
+            "--power",
+            "4",
+        ]))
+        .unwrap();
+        assert_eq!(rule, Some(Surprise::DUAL));
+        assert!(parse(&args(&["--slow-tau", "20"])).is_err());
+        assert!(parse(&args(&["--lo", "0.01", "--tau", "3", "--power", "0"])).is_err());
+    }
 }

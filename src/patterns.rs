@@ -102,24 +102,51 @@ pub struct PatternNet {
     pub surprise: Option<Surprise>,
 }
 
-/// Surprise-weighted rate (D173): a context's rate runs from `lo` (beliefs
-/// keep checking out) up to the net's `rate` (beliefs keep being
-/// contradicted), by the context's running surprise.
+/// Surprise-weighted rate (`D173`, `D197`, dual-timescale `D282`): a context's
+/// effective floor moves from `rate` down to `lo` as slow confirmation maturity
+/// `m` builds over `slow_tau` sleeps, while fast running surprise `s` (`tau`
+/// sleeps) gates plasticity back up to `rate` by `(s * ease)^power`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Surprise {
-    /// Rate of a context that is never surprised.
+    /// Floor rate of a mature context that is never surprised.
     pub lo: f64,
-    /// Sleeps the running surprise averages over.
+    /// Sleeps the fast running surprise averages over.
     pub tau: f64,
     /// How steeply the rate climbs with surprise: the rate reaches `rate`
-    /// at surprise 1/`ease` (1 = linear).
+    /// at surprise 1/`ease` (`1` = unscaled).
     pub ease: f64,
+    /// Sleeps the slow confirmation maturity averages over (`0.0` disables slow
+    /// maturity so 1-timescale `D197` settings behave bit-for-bit identically, `D282`).
+    pub slow_tau: f64,
+    /// Convexity exponent (`>= 1`) on `(s * ease).clamp(0.0, 1.0)` (`1` = linear, `D282`).
+    pub power: i32,
 }
 
 impl Surprise {
-    /// Weight on the net's rate at running surprise `s` in [0, 1].
-    fn weight(self, rate: f64, s: f64) -> f64 {
-        (self.lo + (rate - self.lo) * (s * self.ease).min(1.0)) / rate
+    /// Dual-timescale candidate tuned on spent seeds 101-110 (card #513, D282).
+    pub const DUAL: Self = Self {
+        lo: 0.002,
+        tau: 3.0,
+        ease: 2.4,
+        slow_tau: 20.0,
+        power: 4,
+    };
+
+    /// Weight on the net's rate at fast running surprise `s` and slow
+    /// confirmation maturity `m`, both in `[0, 1]`.
+    fn weight(self, rate: f64, s: f64, m: f64) -> f64 {
+        let effective_lo = if self.slow_tau > 0.0 {
+            rate - m.clamp(0.0, 1.0) * (rate - self.lo)
+        } else {
+            self.lo
+        };
+        let scaled = (s * self.ease).clamp(0.0, 1.0);
+        let gate = if self.power <= 1 {
+            scaled
+        } else {
+            crate::math::powi(scaled, self.power)
+        };
+        (effective_lo + (rate - effective_lo) * gate) / rate
     }
 }
 
@@ -190,6 +217,8 @@ pub struct Patterns {
     /// (starts at 1: a new context learns at full rate).
     surprise: Option<(Surprise, f64)>,
     surprised: [[f64; AGES]; STATES],
+    /// Slow confirmation maturity per context in `[0, 1]` (`D282`).
+    maturity: [[f64; AGES]; STATES],
     /// This sleep's summed surprise and sample count per context.
     sleep_error: [[(f64, u32); AGES]; STATES],
 }
@@ -243,6 +272,7 @@ impl Patterns {
             rare: None,
             surprise: None,
             surprised: [[1.0; AGES]; STATES],
+            maturity: [[0.0; AGES]; STATES],
             sleep_error: [[(0.0, 0); AGES]; STATES],
         }
     }
@@ -273,17 +303,26 @@ impl Patterns {
         let Some((rule, _)) = self.surprise else {
             return;
         };
-        let pairs = self
-            .surprised
-            .iter_mut()
-            .flatten()
-            .zip(self.sleep_error.iter_mut().flatten());
-        for (s, (sum, n)) in pairs {
-            if *n > 0 {
-                *s += (*sum / f64::from(*n) - *s) / rule.tau.max(1.0);
+        for state in 0..STATES {
+            for group in 0..AGES {
+                let (sum, n) = &mut self.sleep_error[state][group];
+                if *n > 0 {
+                    let err = *sum / f64::from(*n);
+                    let s = &mut self.surprised[state][group];
+                    *s += (err - *s) / rule.tau.max(1.0);
+                    if rule.slow_tau > 0.0 {
+                        let m = &mut self.maturity[state][group];
+                        let confirmed = (1.0 - err).clamp(0.0, 1.0);
+                        if err > 0.5 && *s * rule.ease >= 1.0 {
+                            *m = 0.0;
+                        } else {
+                            *m += (confirmed - *m) / rule.slow_tau.max(1.0);
+                        }
+                    }
+                }
+                *sum = 0.0;
+                *n = 0;
             }
-            *sum = 0.0;
-            *n = 0;
         }
     }
 
@@ -330,9 +369,10 @@ impl Patterns {
                 let weight = match self.surprise {
                     None => weight,
                     Some((rule, rate)) => {
-                        let s = &mut self.surprised[state][group];
+                        let s = self.surprised[state][group];
+                        let m = self.maturity[state][group];
                         let seen_p = as_belief(&net.predict(&features(last, age)))[kind(sensed)];
-                        let w = rule.weight(rate, *s);
+                        let w = rule.weight(rate, s, m);
                         let (sum, n) = &mut self.sleep_error[state][group];
                         *sum += 1.0 - seen_p;
                         *n += 1;
@@ -512,10 +552,37 @@ mod tests {
             lo: 0.01,
             tau: 5.0,
             ease: 1.0,
+            slow_tau: 0.0,
+            power: 1,
         });
         let (fixed, steady) = (after_burst(None, 3), after_burst(rule, 3));
         assert!(steady > fixed + 0.1, "fixed {fixed}, surprise {steady}");
         assert!(after_burst(rule, 400) < 0.3, "never lets go");
+    }
+
+    #[test]
+    fn dual_timescale_resists_short_contradiction_then_releases_plasticity() {
+        let dual = Some(Surprise::DUAL);
+        let legacy = Some(Surprise {
+            lo: 0.01,
+            tau: 5.0,
+            ease: 3.0,
+            slow_tau: 0.0,
+            power: 1,
+        });
+        let (fixed_short, legacy_short, dual_short) = (
+            after_burst(None, 20),
+            after_burst(legacy, 20),
+            after_burst(dual, 20),
+        );
+        assert!(
+            dual_short > legacy_short && dual_short > fixed_short + 0.3,
+            "dual={dual_short}, legacy={legacy_short}, fixed={fixed_short}"
+        );
+        assert!(
+            after_burst(dual, 400) < 0.2,
+            "sustained contradiction must reset maturity and unlearn"
+        );
     }
 
     #[test]
