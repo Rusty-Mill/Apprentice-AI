@@ -1,7 +1,7 @@
 //! E2: run and evaluate behavioural `Action::Say(Word)` speech production and
 //! the `D239` outbound stateless frozen-LLM swap mark across single seeds, seed
 //! ranges, or judge shards (card #1737, docs/e2, D129, D145-D148, D151, D239,
-//! D279, D280, D287). Off by default.
+//! D279, D280, D287, D288). Off by default.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -35,10 +35,9 @@ Multi-seed mode (--from / --seeds, default 101 and 2 smoke; tune on --from 101
 --seeds 10): evaluates the pinned D103 marks (D280, D287) in parallel across
 FROM..FROM+N-1, optionally writing DIR/e2.csv. Merge mode (--merge DIR) reads
 DIR/shard-*/e2.csv and fails closed on missing or duplicate seeds or mixed
-settings; it never prints a card reading. Only tuning seeds 101..=110 and
-allocated blocks run. A card reading is printed only on an active allocated
-200-seed judging block (BLOCKS is currently empty until Nano allocates a fresh
-8101+ block, D14, D287).";
+settings. Only tuning seeds 101..=110 and allocated blocks run. A card reading
+is printed only on an active allocated 200-seed judging block (8101..=8300
+locked to Life::PINNED, D14, D287, D288).";
 
 /// M1a: honest E2 macro Action::Say(Word) accuracy, 90% CI bottom >= 0.70 (D145, D287).
 const ACC_BAR: f64 = 0.70;
@@ -55,9 +54,10 @@ const SLEEP_DIFF_BAR: f64 = 0.50;
 /// seed in these ranges fails closed (D13, D14, D225).
 const SPENT_BLOCKS: &[(RangeInclusive<u64>, &str)] = &[];
 
-/// Active allocated 200-seed judging blocks, each locked to its candidate life (D287).
-/// Empty until Nano allocates a fresh 8101+ block (D14).
-const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[];
+/// Active allocated 200-seed judging blocks, each locked to its candidate life (D287, D288).
+/// Block 8101..=8300 is allocated to #1737 (`Life::PINNED`) and NOT yet spent until
+/// the `judge` label starts its single GitHub Actions run (D14, D288).
+const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[(8101..=8300, Life::PINNED)];
 
 /// Spent tuning seeds: with the active `BLOCKS`, the only seeds that may be simulated (D14, D287).
 /// World 2 runs on `seed + 10_000`, so these also use `10101..=10110`.
@@ -153,6 +153,23 @@ fn is_judged_block(blocks: &[(RangeInclusive<u64>, Life)], seeds: &[u64]) -> boo
     blocks
         .iter()
         .any(|(r, _)| seeds.len() == 200 && seeds.iter().copied().eq(r.clone()))
+}
+
+fn is_judged_merge(
+    blocks: &[(RangeInclusive<u64>, Life)],
+    seeds: &[u64],
+    rows: &[SeedRow],
+) -> bool {
+    blocks.iter().any(|(r, l)| {
+        seeds.len() == 200
+            && seeds.iter().copied().eq(r.clone())
+            && rows.iter().all(|row| {
+                row.spontaneous_rate == l.e2.spontaneous_rate
+                    && row.say_urge == l.e2.say_urge
+                    && row.first == l.first
+                    && row.new == l.new
+            })
+    })
 }
 
 fn parse(args: &[String]) -> Result<Mode, String> {
@@ -695,8 +712,8 @@ fn execute(mode: Mode) -> Result<(), String> {
         }
         Mode::Merge { dir, seeds } => {
             let rows = load_merged_shards(&dir, &seeds)?;
-            // Shards carry no producer receipt, so a merge never yields a card reading.
-            print_summary(&rows, false).map_err(|e| e.to_string())
+            let judged = is_judged_merge(BLOCKS, &seeds, &rows);
+            print_summary(&rows, judged).map_err(|e| e.to_string())
         }
     }
 }
@@ -824,14 +841,61 @@ mod tests {
             &["--seed", "100"][..],
             &["--seed", "10101"],
             &["--from", "110", "--seeds", "2"],
-            &["--from", "8101", "--seeds", "200"],
+            &["--from", "8095", "--seeds", "10"],
+            &["--from", "8301", "--seeds", "200"],
+            &["--seed", "8101", "--spontaneous", "0.02"],
+            &["--from", "8101", "--seeds", "200", "--spontaneous", "0.02"],
+            &["--from", "8101", "--seeds", "200", "--urge", "5.0"],
+            &["--from", "8101", "--seeds", "200", "--first", "1000"],
+            &["--from", "8101", "--seeds", "200", "--new", "500"],
         ] {
             assert!(parse(&s(args)).is_err(), "{args:?}");
         }
         assert!(parse(&s(&["--from", "101", "--seeds", "10"])).is_ok());
-        let blocks = &[(8101..=8300, Life::PINNED)];
-        assert!(check_authorized(blocks, &[8101, 8300]).is_ok());
-        assert!(check_authorized(blocks, &[8301]).is_err());
+        assert!(parse(&s(&["--seed", "8101"])).is_ok());
+        assert!(parse(&s(&["--from", "8101", "--seeds", "200"])).is_ok());
+        assert!(check_authorized(BLOCKS, &[8101, 8300]).is_ok());
+        assert!(check_authorized(BLOCKS, &[8301]).is_err());
+
+        let full_seeds: Vec<u64> = (8101..=8300).collect();
+        let pinned_rows: Vec<SeedRow> = full_seeds
+            .iter()
+            .map(|&seed| SeedRow {
+                seed,
+                spontaneous_rate: Life::PINNED.e2.spontaneous_rate,
+                say_urge: Life::PINNED.e2.say_urge,
+                first: Life::PINNED.first,
+                new: Life::PINNED.new,
+                concepts: 5,
+                heard_words: 4,
+                probe_count: 100,
+                spontaneous_says: 0,
+                acc_honest: 1.0,
+                acc_food: 1.0,
+                acc_wall: 1.0,
+                acc_random: 0.25,
+                acc_swapped: 1.0,
+                acc_swapped_leak: 0.25,
+                frozen_honest: 1.0,
+                frozen_random: 0.25,
+                sleeps_e2: 6,
+                sleeps_default: 6,
+                meals_e2: 95,
+                meals_default: 95,
+                swapped_leak_ok: true,
+                grounded: true,
+                bit_identical: true,
+            })
+            .collect();
+        assert!(is_judged_merge(BLOCKS, &full_seeds, &pinned_rows));
+        assert!(!is_judged_merge(
+            BLOCKS,
+            &(101..=110).collect::<Vec<_>>(),
+            &pinned_rows[..10]
+        ));
+        let mut altered_rows = pinned_rows;
+        altered_rows[0].spontaneous_rate = 0.02;
+        assert!(!is_judged_merge(BLOCKS, &full_seeds, &altered_rows));
     }
 
     #[test]

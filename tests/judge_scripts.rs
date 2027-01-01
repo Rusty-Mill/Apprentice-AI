@@ -39,6 +39,8 @@ const ALL_SCRIPTS: &[&str] = &[
     "curiosity-tuned-report.sh",
     "unlearn-dual-run.sh",
     "unlearn-dual-report.sh",
+    "e2-run.sh",
+    "e2-report.sh",
 ];
 
 /// A directory this call alone creates (`create_dir` fails if the name is
@@ -230,6 +232,13 @@ fn held_walls_traced_and_concepts_scripts_reach_their_binaries_once_a_block_is_s
         let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "4901")]);
         assert!(
             calls.starts_with("build --release --locked --bin unlearn"),
+            "{script}: {calls}"
+        );
+    }
+    for script in ["e2-run.sh", "e2-report.sh"] {
+        let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "8101")]);
+        assert!(
+            calls.starts_with("build --release --locked --bin e2"),
             "{script}: {calls}"
         );
     }
