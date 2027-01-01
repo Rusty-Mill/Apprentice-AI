@@ -326,8 +326,16 @@ impl Default for GroundedSettings {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GroundedSpeech {
-    ByTarget { target: Target, word: Word },
-    ByPos { at: Pos, word: Word },
+    ByTarget {
+        target: Target,
+        word: Word,
+        voice: u8,
+    },
+    ByPos {
+        at: Pos,
+        word: Word,
+        voice: u8,
+    },
 }
 
 /// Off-by-default grounded `(Net, foveal Concepts, Words)` occupant inside
@@ -462,6 +470,7 @@ pub struct Apprentice<M = PredictiveCoding> {
     heat: Option<Heat>,
     /// Transient 1-step directional word pull (docs/e1, D260, D261); `None`
     /// by default, consumed on the next `choose` with zero arithmetic when `None`.
+    pub(crate) tasks: crate::e4::State,
     dir_bonus: Option<[f64; 4]>,
     /// Transient 1-step per-square map utility bonus (docs/e3, D262, D265); `None`
     /// by default, consumed after `plan` in `choose` with zero arithmetic when `None`.
@@ -508,6 +517,7 @@ impl<M: WorldModel> Apprentice<M> {
             curious: None,
             hippo: None,
             heat: None,
+            tasks: Default::default(),
             dir_bonus: None,
             map_bonus: None,
             say_option: None,
@@ -530,6 +540,7 @@ impl<M: WorldModel> Apprentice<M> {
     /// heard and their meanings, neuromod levels, curiosity, the crier and
     /// warmth (docs/transfer, arm V).
     pub fn forget_own_values(&mut self) {
+        self.tasks.clear();
         self.valence = Valence::new(self.drives.optimism);
         self.volatility = 0.0;
         self.last_seen.clear();
@@ -572,6 +583,7 @@ impl<M: WorldModel> Apprentice<M> {
     /// Wipes what the grounded `(Net, Concepts, Words)` occupant learned,
     /// re-initialised as at birth; nothing if it has none (`D245`, `D276`).
     pub fn forget_grounded(&mut self) {
+        self.tasks.clear();
         if let Some(g) = &mut self.grounded {
             *g = Grounded::new(g.seed, g.settings);
         }
@@ -619,6 +631,7 @@ impl<M: WorldModel> Apprentice<M> {
         if let Some(g) = &mut self.grounded {
             g.queued.push(GroundedSpeech::ByTarget {
                 target,
+                voice: said.voice.0,
                 word: said.word,
             });
         }
@@ -768,7 +781,7 @@ impl<M: WorldModel> Apprentice<M> {
 
     /// Whether `route` carries; without an explicit table, [`Table::today`]
     /// governs so unrouted `Apprentice` matches `Table::today()` (`D76`, `D278`).
-    fn carries(&self, route: Route) -> bool {
+    pub(crate) fn carries(&self, route: Route) -> bool {
         self.table().unwrap_or_else(Table::today).carries(route)
     }
 
@@ -1019,7 +1032,7 @@ impl<M: WorldModel> Apprentice<M> {
         } else {
             [None; 4]
         };
-        self.map_bonus = None;
+        let bonuses = self.map_bonus.take();
         let worth = |v: f64| if valued { v } else { 0.0 };
         let warm = |f: fn(&Heat, Pos) -> f64, at: Pos| {
             self.heat
@@ -1064,6 +1077,17 @@ impl<M: WorldModel> Apprentice<M> {
         if let Some((word, urge)) = self.say_option.take() {
             options.push((Action::Say(word), Tried::Say(word), urge, None));
         }
+        let mut task_credit = None;
+        if self.carries(Route::RewardToLanguage) {
+            self.tasks.before = self.tasks.now;
+            self.tasks.decay();
+            if let Some(b) = bonuses {
+                let bonus =
+                    |goal: Option<Pos>| goal.and_then(|p| b.get(&p)).copied().unwrap_or_default();
+                let mean = options.iter().map(|o| bonus(o.3)).sum::<f64>() / options.len() as f64;
+                task_credit = Some((b, mean));
+            }
+        }
         let mut best = (Action::Rest, Tried::Rest, f64::NEG_INFINITY, None);
         for (action, tried, value, goal) in options {
             let jittered = value + 1e-9 * self.rng.unit();
@@ -1072,6 +1096,12 @@ impl<M: WorldModel> Apprentice<M> {
             }
         }
         self.goal = best.3;
+        if let Some((b, mean)) = task_credit
+            && let Some(v) = best.3.and_then(|p| b.get(&p))
+            && *v > mean
+        {
+            self.tasks.credit(*v - mean);
+        }
         (best.0, best.1)
     }
 
@@ -1084,6 +1114,8 @@ impl<M: WorldModel> Apprentice<M> {
         let carries_orient = self.carries(Route::ConceptToOrient);
         let carries_map = self.carries(Route::MapToConcepts);
         let carries_plan = self.carries(Route::ConceptToPlan);
+        let tasks = self.carries(Route::RewardToLanguage);
+        let forecast = self.carries(Route::ForecastToPlan);
         let carries_speech = self.carries(Route::ConceptToSpeech);
         let known = if carries_map
             && self.grounded.as_ref().is_some_and(|g| {
@@ -1123,21 +1155,26 @@ impl<M: WorldModel> Apprentice<M> {
                         GroundedSpeech::ByTarget {
                             target: Target::Here,
                             word,
-                        } => query_word = Some(word),
+                            voice,
+                        } => query_word = Some((word, voice)),
                         GroundedSpeech::ByTarget {
                             target: Target::Gaze | Target::Offset { .. },
                             word,
+                            ..
                         } => teaching_words.push(word),
-                        GroundedSpeech::ByPos { at, word } => {
+                        GroundedSpeech::ByPos { at, word, voice } => {
                             if at == obs.offset {
-                                query_word = Some(word);
+                                query_word = Some((word, voice));
                             } else {
                                 teaching_words.push(word);
                             }
                         }
                     }
                 }
-                if let Some(word) = query_word {
+                if let Some((word, voice)) = query_word {
+                    if tasks {
+                        self.tasks.voice = voice;
+                    }
                     g.active_goal = Some((word, 1.0));
                 }
             }
@@ -1145,113 +1182,133 @@ impl<M: WorldModel> Apprentice<M> {
             if let Some((word, trace)) = g.active_goal
                 && trace > 0.0
             {
-                let (mean_known_r, has_known) = if carries_map && !known.is_empty() {
-                    let mut scores = Vec::with_capacity(known.len());
-                    let mut sum = 0.0;
-                    for &(pos, belief) in &known {
-                        let neighbours = if g.settings.gaze.surround > 0.0 {
-                            std::array::from_fn(|slot| {
-                                if slot == Observation::CENTER {
-                                    Some(belief)
-                                } else {
-                                    let (ox, oy) = Observation::view_delta(slot);
-                                    let np = pos.shift(ox, oy);
-                                    known
-                                        .binary_search_by_key(&(np.y, np.x), |(p, _)| (p.y, p.x))
-                                        .ok()
-                                        .map(|idx| known[idx].1)
-                                }
-                            })
-                        } else {
-                            [None; SQUARES]
-                        };
-                        let x_mem = foveated_belief_input(
-                            &belief,
-                            &neighbours,
-                            g.settings.gaze.focus,
-                            g.settings.gaze.surround,
+                if tasks {
+                    if carries_plan {
+                        new_map_bonus = crate::e4::Projection {
+                            net: &g.net,
+                            concepts: &g.concepts,
+                            words: &g.words,
+                            model: &self.model,
+                            view: carries_view,
+                            forecast,
+                        }
+                        .bonuses(
+                            obs,
+                            &known,
+                            word,
+                            self.tasks.gain() * trace,
                         );
-                        let h_mem = g.net.hidden(&x_mem);
-                        let r = g
-                            .concepts
-                            .nearest(&h_mem)
-                            .map_or(0.0, |c| g.words.match_concept(word, c));
-                        scores.push((pos, r));
-                        sum += r;
                     }
-                    let mean = sum / (scores.len() as f64);
-                    if carries_plan && g.settings.e3.map_gain > 0.0 {
-                        let scale = g.settings.e3.map_gain * trace;
-                        let mut bonuses = HashMap::new();
-                        for (pos, r) in scores {
-                            if r > mean {
-                                let b = scale * (r - mean);
-                                if b > 0.0 {
-                                    bonuses.insert(pos, b);
-                                }
-                            }
-                        }
-                        if !bonuses.is_empty() {
-                            new_map_bonus = Some(bonuses);
-                        }
-                    }
-                    (mean, true)
                 } else {
-                    (0.0, false)
-                };
-
-                if carries_orient && carries_view && g.settings.e1.orient_gain > 0.0 {
-                    let baseline = if has_known { mean_known_r } else { 0.0 };
-                    let mut r = [0.0; 4];
-                    let mut walkable = [false; 4];
-                    let mut count = 0usize;
-                    let mut sum = 0.0;
-                    let mut any_above = false;
-                    for (i, dir) in Dir::ALL.into_iter().enumerate() {
-                        if obs.toward(dir) != Cell::Wall {
-                            walkable[i] = true;
-                            count += 1;
-                            let x_dir = foveated_input(
-                                &obs.view,
-                                dir.delta(),
+                    let (mean_known_r, has_known) = if carries_map && !known.is_empty() {
+                        let mut scores = Vec::with_capacity(known.len());
+                        let mut sum = 0.0;
+                        for &(pos, belief) in &known {
+                            let neighbours = if g.settings.gaze.surround > 0.0 {
+                                std::array::from_fn(|slot| {
+                                    if slot == Observation::CENTER {
+                                        Some(belief)
+                                    } else {
+                                        let (ox, oy) = Observation::view_delta(slot);
+                                        let np = pos.shift(ox, oy);
+                                        known
+                                            .binary_search_by_key(&(np.y, np.x), |(p, _)| {
+                                                (p.y, p.x)
+                                            })
+                                            .ok()
+                                            .map(|idx| known[idx].1)
+                                    }
+                                })
+                            } else {
+                                [None; SQUARES]
+                            };
+                            let x_mem = foveated_belief_input(
+                                &belief,
+                                &neighbours,
                                 g.settings.gaze.focus,
                                 g.settings.gaze.surround,
                             );
-                            let h_dir = g.net.hidden(&x_dir);
-                            let score = g
+                            let h_mem = g.net.hidden(&x_mem);
+                            let r = g
                                 .concepts
-                                .nearest(&h_dir)
+                                .nearest(&h_mem)
                                 .map_or(0.0, |c| g.words.match_concept(word, c));
-                            if score > baseline {
-                                any_above = true;
-                            }
-                            r[i] = score;
-                            sum += score;
+                            scores.push((pos, r));
+                            sum += r;
                         }
-                    }
-                    if count > 0 && any_above {
-                        let mean = sum / (count as f64);
-                        let scale = g.settings.e1.orient_gain * trace;
-                        let mut dir_bonus = [0.0; 4];
-                        let mut non_zero = false;
-                        for ((slot, &is_walkable), &ri) in
-                            dir_bonus.iter_mut().zip(&walkable).zip(&r)
-                        {
-                            if is_walkable {
-                                let b = scale * (ri - mean);
-                                *slot = b;
-                                if b != 0.0 {
-                                    non_zero = true;
+                        let mean = sum / (scores.len() as f64);
+                        if carries_plan && g.settings.e3.map_gain > 0.0 {
+                            let scale = g.settings.e3.map_gain * trace;
+                            let mut bonuses = HashMap::new();
+                            for (pos, r) in scores {
+                                if r > mean {
+                                    let b = scale * (r - mean);
+                                    if b > 0.0 {
+                                        bonuses.insert(pos, b);
+                                    }
                                 }
                             }
+                            if !bonuses.is_empty() {
+                                new_map_bonus = Some(bonuses);
+                            }
                         }
-                        if non_zero {
-                            new_dir_bonus = Some(dir_bonus);
+                        (mean, true)
+                    } else {
+                        (0.0, false)
+                    };
+
+                    if carries_orient && carries_view && g.settings.e1.orient_gain > 0.0 {
+                        let baseline = if has_known { mean_known_r } else { 0.0 };
+                        let mut r = [0.0; 4];
+                        let mut walkable = [false; 4];
+                        let mut count = 0usize;
+                        let mut sum = 0.0;
+                        let mut any_above = false;
+                        for (i, dir) in Dir::ALL.into_iter().enumerate() {
+                            if obs.toward(dir) != Cell::Wall {
+                                walkable[i] = true;
+                                count += 1;
+                                let x_dir = foveated_input(
+                                    &obs.view,
+                                    dir.delta(),
+                                    g.settings.gaze.focus,
+                                    g.settings.gaze.surround,
+                                );
+                                let h_dir = g.net.hidden(&x_dir);
+                                let score = g
+                                    .concepts
+                                    .nearest(&h_dir)
+                                    .map_or(0.0, |c| g.words.match_concept(word, c));
+                                if score > baseline {
+                                    any_above = true;
+                                }
+                                r[i] = score;
+                                sum += score;
+                            }
+                        }
+                        if count > 0 && any_above {
+                            let mean = sum / (count as f64);
+                            let scale = g.settings.e1.orient_gain * trace;
+                            let mut dir_bonus = [0.0; 4];
+                            let mut non_zero = false;
+                            for ((slot, &is_walkable), &ri) in
+                                dir_bonus.iter_mut().zip(&walkable).zip(&r)
+                            {
+                                if is_walkable {
+                                    let b = scale * (ri - mean);
+                                    *slot = b;
+                                    if b != 0.0 {
+                                        non_zero = true;
+                                    }
+                                }
+                            }
+                            if non_zero {
+                                new_dir_bonus = Some(dir_bonus);
+                            }
                         }
                     }
                 }
             }
-
             let prompted = std::mem::replace(&mut g.prompted_say, false);
             let speak_turn = carries_speech
                 && carries_view
@@ -1407,6 +1464,9 @@ impl<M: WorldModel> Agent for Apprentice<M> {
     }
 
     fn feel(&mut self, outcome: &Outcome) {
+        if outcome.slept {
+            self.tasks.reset_episode();
+        }
         let carries_grounded_view = self.carries(Route::ViewToConcepts);
         let language_awake = self.is_awake(Region::Language);
         if let Some(g) = &mut self.grounded {
@@ -1449,6 +1509,8 @@ impl<M: WorldModel> Agent for Apprentice<M> {
         }
         if let Some(c) = &self.crier {
             felt += c.relief();
+        } else if self.carries(Route::RewardToLanguage) && self.carries(Route::Needs) {
+            felt += CryDrive::default().comfort * (self.tasks.before - self.tasks.now);
         }
         if let Some(h) = &mut self.heat {
             let enter = match tried {
@@ -1474,6 +1536,15 @@ impl<M: WorldModel> Agent for Apprentice<M> {
             // A cry or spoken word is forecast like a rest, without mutating rest valence (D57, D280).
             Tried::Cry(_) | Tried::Say(_) => felt - self.valence.rest,
         };
+        if self.carries(Route::RewardToLanguage) && self.carries(Route::Reward) {
+            let task_gain = self.gain(Route::Gain, |_| Sensitivity {
+                reward: 0.,
+                alarm: 0.,
+                stress: 0.,
+                bonding: 0.5,
+            });
+            self.tasks.learn(reward, task_gain);
+        }
         self.broadcast(tried, reward, rate);
         if matches!(tried, Tried::Eat(_)) && self.carries(Route::RewardToMushroom) {
             let forecast = self.neuromod.signals().reward;
@@ -1494,6 +1565,9 @@ impl<M: WorldModel> Agent for Apprentice<M> {
         if !self.carries(Route::Needs) {
             return;
         }
+        if self.carries(Route::RewardToLanguage) {
+            self.tasks.now = needs.discomfort;
+        }
         if let Some(c) = &mut self.crier {
             c.now = needs;
         }
@@ -1502,6 +1576,11 @@ impl<M: WorldModel> Agent for Apprentice<M> {
     fn tended(&mut self) {
         if self.carries(Route::Tended) {
             self.neuromod.bond();
+            if self.carries(Route::RewardToLanguage)
+                && let Some(g) = &mut self.grounded
+            {
+                g.active_goal = None;
+            }
         }
     }
 
@@ -1519,6 +1598,7 @@ impl<M: WorldModel> Agent for Apprentice<M> {
         {
             g.queued.push(GroundedSpeech::ByPos {
                 at,
+                voice: said.voice.0,
                 word: said.word,
             });
         }
@@ -1530,6 +1610,7 @@ impl<M: WorldModel> Agent for Apprentice<M> {
     }
 
     fn new_world(&mut self) {
+        self.tasks.reset_episode();
         if let Some(h) = &mut self.hippo {
             h.jump();
         }

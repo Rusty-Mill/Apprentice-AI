@@ -17,7 +17,7 @@ use apprentice::talk::{
 };
 
 const USAGE: &str = "\
-usage: talk [--seed N] [--steps N] [--llm-cmd CMD] [--template T] [--dials FILE] [--out DIR]
+usage: talk [--tasks] [--seed N] [--steps N] [--llm-cmd CMD] [--template T] [--dials FILE] [--out DIR]
        talk --replay FILE
        talk --stub-llm [good|hallucinate|slow|overlong|closed|envcheck]
 
@@ -36,6 +36,7 @@ from FILE's authoritative outside-input records with no Translator attached
 #[derive(Debug, PartialEq)]
 enum Mode {
     Live {
+        tasks: bool,
         seed: u64,
         steps: usize,
         llm_cmd: Option<Vec<String>>,
@@ -79,8 +80,13 @@ fn parse(args: &[String]) -> Result<Mode, String> {
     let mut out: Option<PathBuf> = None;
     let mut replay: Option<PathBuf> = None;
 
+    let mut tasks = false;
     let mut it = args.iter();
     while let Some(flag) = it.next() {
+        if flag == "--tasks" {
+            tasks = true;
+            continue;
+        }
         let value = it.next().ok_or_else(|| format!("{flag} needs a value"))?;
         let bad = || format!("bad value for {flag}: {value}");
         match flag.as_str() {
@@ -96,7 +102,8 @@ fn parse(args: &[String]) -> Result<Mode, String> {
     }
 
     if let Some(file) = replay {
-        if seed.is_some()
+        if tasks
+            || seed.is_some()
             || steps.is_some()
             || llm_cmd.is_some()
             || template.is_some()
@@ -118,6 +125,7 @@ fn parse(args: &[String]) -> Result<Mode, String> {
     }
 
     Ok(Mode::Live {
+        tasks,
         seed: seed.unwrap_or(101),
         steps: max_steps,
         llm_cmd,
@@ -215,6 +223,7 @@ fn execute(mode: Mode) -> Result<(), String> {
             Ok(())
         }
         Mode::Live {
+            tasks,
             seed,
             steps,
             llm_cmd,
@@ -236,7 +245,17 @@ fn execute(mode: Mode) -> Result<(), String> {
                 None => Box::new(LexicalTranslator::with_template(template)),
             };
             let mut table = WordTable::new();
-            let mut session = TalkSession::new(seed, dials).map_err(|e| e.to_string())?;
+            let mut session = TalkSession::with_full_settings(
+                seed,
+                seed,
+                Default::default(),
+                dials,
+                apprentice::talk::TalkSettings {
+                    e4: apprentice::talk::E4Config { enabled: tasks },
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| e.to_string())?;
             let stdin = io::stdin();
             let ran = {
                 let mut person = LivePerson::new(stdin.lock(), translator_box.as_ref(), &mut table);
@@ -295,6 +314,7 @@ mod tests {
         assert_eq!(
             parse(&[]).unwrap(),
             Mode::Live {
+                tasks: false,
                 seed: 101,
                 steps: 10_000,
                 llm_cmd: None,

@@ -1112,6 +1112,7 @@ mod tests {
                     | Route::MapToConcepts
                     | Route::ConceptToPlan
                     | Route::ConceptToSpeech
+                    | Route::RewardToLanguage
             );
             assert_eq!(t.carries(r), !is_language, "{r:?}");
         }

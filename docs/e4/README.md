@@ -1,6 +1,34 @@
 # E4 grounded tasks & caregiver-reward compliance (card #1739, D128, D129, D145–D148, D239, D278, D279, D287, D289)
 
-Status: **`D4` lifted for `#1737` and `#1739` (`D279` `[stated]`); `Q28` settled `(a)` (`D128` `[stated]`: `Feed` or `Soothe` caregiver remedies after task completion); docs-first v1 design approved (`D289` `[default]`), off by default, zero fresh seeds allocated or spent, draft `D103` + `D239` marks below to be frozen with the `101–110` tuning grid before any run in `#1739`'s build PR (`D13`, `D212`)**. Builds directly on Milestone `MC`'s grounded defaults (`D278`: `GroundedSettings::PINNED` and routes `25..=29` on by default in `Apprentice`, `life::Setting::default()`, and `Table::today()`) and `#1737` (`D287`, `Action::Say(Word)` + `Route::ConceptToSpeech` #30). Card `#1740` (rung-4 never-seen-world transfer) remains gated behind Milestone `M5` (`#1139`, `D150`, `D238`), and `src/caregiver.rs` remains strictly needs-only (`D44`).
+Status: E4 is implemented behind an opt-in route. D290 freezes the D289 marks for tuning. No fresh seeds are allocated to #1739. #1740 remains gated behind M5.
+
+## Running E4 (D290)
+
+Use `cargo run --release --bin talk -- --tasks` to opt in. Teach by naming what the apprentice attends to. Then try `:here wall`, let it walk with `:step`, and give `:feed` or `:soothe` when it arrives. A remedy clears the request. Old transcripts without an E4 setting replay with tasks disabled.
+
+`cargo run --release --bin e4` runs the three base gains on 101–110 only. `--guards` reruns just the silent and default controls. The harness has no fresh judge mode. The following choices define the tuning experiment.
+
+- In world 1, start a request every 50 steps from step 500 if the scheduled kind is eligible. Cycle Wall, Empty, Food. Keep naming attended squares and allow 20 steps for completion. Give Feed when hungry, otherwise Soothe when uncomfortable. The ignoring arm follows the same schedule without remedies. Both lives evolve independently, so their later observations can differ.
+- In world 2, sample every 20 steps and take up to six eligible snapshots per kind. Require a visible example or an out-of-view belief above 0.5 and exclude starts already satisfying the request. Fail on missing kinds. Clone each snapshot for the probe, freeze verbal weights, and stop at completion, sleep or 20 steps. Report steps among successes only. The frozen transfer arm also freezes throughout world 2.
+- Average all three possible task words equally on each snapshot for the expected shuffled score. This integrates over balanced permutations without sampling noise. Compare zeroed links with the same zeroed control. Check single-word lesions against silence and intact behavior. Run the live input path with two stateless lexical translators for tuning. They share the extractor. This checks the boundary but cannot establish transfer across different language models.
+- Speaker credit is the positive difference between the selected plan destination's bonus and the mean across action options, capped at unit eligibility after decay. Use bonding sensitivity 0.5 through the gain route. Sleep and world changes clear eligibility, keeping learned worth. Wiping values or grounding clears both.
+- The original preliminary run was stopped before any rows printed to correct goal clearing after care. The reported grid uses the corrected implementation. The independent guard run separates default identity from the silent sleep comparison, which initially short-circuited on unequal sleep counts.
+
+## Spent-seed results (101–110)
+
+The grid selected **0.5**, with score −0.0704. Keep the route off. The table shows exploratory means across ten lives, with no fresh verdict.
+
+| Base | Food / Wall / Empty | Mean steps on success, same order | M1a | M1b | M1c | M2a | M3 | Sleep delta | Score |
+|---:|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 0.1 | .733 / 1 / 1 | 5.59 / 1.62 / 1 | .9111 | .1167 | .0083 | .9111 | .1167 | −2.50 | −.0833 |
+| **0.5** | .700 / .983 / 1 | 5.14 / 1.58 / 1 | .8944 | .1296 | .0083 | .8944 | .1241 | −4.20 | −.0704 |
+| 1.0 | .717 / .983 / 1 | 5.49 / 1.71 / 1 | .9000 | .1259 | −.0083 | .9000 | .1241 | −3.30 | −.0741 |
+
+The leading candidate beat shuffled words by 13.0 percentage points against a 20-point bar. Frozen transfer gained 12.4 against 15. Non-food completion rose just 0.83 points with care. Empty took one step on average, so ordinary walking often solved the task. These probes give little evidence for learned compliance.
+
+All three settings passed zero-link and grounding checks on 10/10 tuning seeds. The default comparison passed 10/10. Silent E4 changed sleep counts on every seed. In order, the differences were +6, +1, −5, −5, −1, −3, −2, +2, +2, −5. The silent arm senses discomfort even without requests, so the change in felt reward needs investigation before fresh judging.
+
+**Sampling correction during tuning.** The initial 1.0 run stopped because the 20-step cadence missed a kind on seeds 102, 104 and 109. For a kind with zero scheduled starts only, the harness now takes the first eligible intervening view. It still fails if no eligible view exists. We reran all ten seeds for 1.0 with `--gain 1.0`. Neither lower gain needed the fallback. No thresholds or selection weights changed.
 
 ## Why
 
@@ -26,7 +54,7 @@ Exchange E4 of [docs/conversation/README.md](../conversation/README.md) (`D145`,
 ## Strictly local `D128` caregiver-reward compliance rule (`D2`, `D16`, `D18`, `D33`, `D46`, `D47`, `D51`, `D52`, `D76`, `D128`, `D289`)
 
 1. **Per-speaker state (`Voice(u8)`)**:
-   - Mirroring `Crier` (`D52`, `src/apprentice.rs`), `Grounded` carries the speaker's `Voice` on queued speech and `active_goal: Option<(Voice, Word, f64)>`, and maintains deterministic per-`Voice(u8)` arrays/maps:
+   - Mirroring `Crier` (`D52`, `src/apprentice.rs`), `Grounded` carries the speaker's `Voice` on queued speech and stores the current speaker alongside the word goal in `Apprentice.tasks`, and maintains deterministic per-`Voice(u8)` maps:
      - `task_worth[voice]: f64` — learned energy-equivalent worth of following `voice`'s task words, **`0.0` at birth** (wiped in `forget_grounded` and `forget_own_values`, `D245`);
      - `task_trace[voice]: f64` — local eligibility trace decaying `*= trace_keep` each waking step (e.g. `trace_keep = 0.90` across E4's `20`-step task horizon).
 2. **Exploratory bootstrap & local action-following trace**:
@@ -62,7 +90,7 @@ Exchange E4 of [docs/conversation/README.md](../conversation/README.md) (`D145`,
 - Preserve `LivePerson`'s existing `:feed` and `:soothe` commands (`PersonEvent::Remedy(Remedy::{Feed, Soothe})`) and `TranscriptRecord::Remedy { step, phase, remedy }` JSONL schema (`docs/conversation/README.md § Safety`, keeping `T1`–`T7` backwards-compatible).
 - Add `#[serde(default)] e4: E4Config` to `TranscriptRecord::Header`, run `TalkSession` behind `Table::conversing()`, compare `task_worth` / `task_trace` `f64::to_bits` in `matches_mind_bits`, and add `T8` proving that replaying a logged live session with E4 tasks + `:feed` / `:soothe` remedies via `replay_session` reconstructs the mind and world bit-for-bit with **zero `Translator` calls** (`Q90`).
 
-## Draft `D103` + `D239` 200-seed judging marks (`D212` -> frozen before any run in `#1739` build PR, `D13`, `D289`)
+## Frozen D103 and D239 marks for future judging (D290)
 
 Two-world bush life (`life::bushes()`, `first = 3_000` on `seed`, `new = 1_000` on `seed + 10_000`, `Apprentice` behind `Table::tasks()`), `ScriptedPerson` (`Target::Gaze` 4-word shared-attention naming + periodic rewarded E4 tasks across `{Food, Wall, Empty}` delivering `Remedy::Feed` when hungry or `Remedy::Soothe` when uncomfortable upon reaching the requested kind within `20` steps; `Hazard` never requested; `Wall` counted reached only when cardinally adjacent `|pos - wall|_1 == 1` with `0` wall bumps on the arrival step), evaluated on World 2 task probes (issued only when the apprentice is not already at the target kind and `>= 1` instance is in `3×3` view or on its map, macro-averaged across `{Food, Wall, Empty}` with per-kind completion rates and steps reported):
 

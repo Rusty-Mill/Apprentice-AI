@@ -561,7 +561,7 @@ fn same_slice_bits(a: &[f64], b: &[f64]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
-fn non_lesioned_weights_spared(before: &Words, after: &Words, lesioned: Word) -> bool {
+pub(crate) fn non_lesioned_weights_spared(before: &Words, after: &Words, lesioned: Word) -> bool {
     let n_c = before.concepts_len();
     if after.concepts_len() != n_c {
         return false;
@@ -655,7 +655,7 @@ fn check_single_word_lesion(
     true
 }
 
-fn foveated_from_raw_features(
+pub(crate) fn foveated_from_raw_features(
     feats: &[[f64; KINDS]; SQUARES],
     delta: (i32, i32),
     focus: f64,
@@ -712,7 +712,7 @@ fn check_s4_channel_symmetry(w2_obs: &[(usize, Observation)], gaze_set: gaze::Se
     true
 }
 
-fn run_default_bush_learner(
+pub(crate) fn run_default_bush_learner(
     seed: u64,
     first: usize,
     new: usize,
@@ -745,7 +745,7 @@ fn run_default_bush_learner(
     Ok((learner, sleeps, meals))
 }
 
-fn check_default_off_bit_identity(
+pub(crate) fn check_default_off_bit_identity(
     seed: u64,
     life: Life,
     default_mind: &Learner,
