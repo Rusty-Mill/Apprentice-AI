@@ -60,14 +60,15 @@ const SPENT_BLOCKS: &[(RangeInclusive<u64>, &str)] = &[];
 const BLOCKS: &[(RangeInclusive<u64>, Life)] = &[];
 
 /// Spent tuning seeds: with the active `BLOCKS`, the only seeds that may be simulated (D14, D287).
+/// World 2 runs on `seed + 10_000`, so these also use `10101..=10110`.
 const TUNING: RangeInclusive<u64> = 101..=110;
 
 const CSV_HEADER: &str = "\
 seed,spontaneous_rate,say_urge,concepts,heard_words,probe_count,spontaneous_says,\
 acc_honest,acc_food,acc_wall,acc_random,acc_swapped,acc_swapped_leak,\
 frozen_honest,frozen_random,sleeps_e2,sleeps_default,meals_e2,meals_default,\
-swapped_leak_ok,grounded,bit_identical";
-const CSV_COLS: usize = 22;
+swapped_leak_ok,grounded,bit_identical,first,new";
+const CSV_COLS: usize = 24;
 
 #[derive(Debug, PartialEq)]
 enum Mode {
@@ -277,7 +278,7 @@ fn parse(args: &[String]) -> Result<Mode, String> {
 
 fn format_row_csv(r: &SeedRow) -> String {
     format!(
-        "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+        "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
         r.seed,
         r.spontaneous_rate,
         r.say_urge,
@@ -300,6 +301,8 @@ fn format_row_csv(r: &SeedRow) -> String {
         u8::from(r.swapped_leak_ok),
         u8::from(r.grounded),
         u8::from(r.bit_identical),
+        r.first,
+        r.new,
     )
 }
 
@@ -380,8 +383,12 @@ fn parse_csv_text(text: &str) -> Result<Vec<SeedRow>, String> {
         let grounded = parse_bool01(cols[20], line)?;
         let bit_identical = parse_bool01(cols[21], line)?;
 
+        let first: usize = cols[22].parse().map_err(|_| format!("bad first: {line}"))?;
+        let new: usize = cols[23].parse().map_err(|_| format!("bad new: {line}"))?;
         out.push(SeedRow {
             seed,
+            first,
+            new,
             spontaneous_rate,
             say_urge,
             concepts,
@@ -430,7 +437,7 @@ fn load_merged_shards(dir: &PathBuf, expected_seeds: &[u64]) -> Result<Vec<SeedR
         let text = fs::read_to_string(&csv_path)
             .map_err(|e| format!("missing or unreadable {csv_path:?}: {e}"))?;
         for row in parse_csv_text(&text)? {
-            let own = (row.spontaneous_rate, row.say_urge);
+            let own = (row.spontaneous_rate, row.say_urge, row.first, row.new);
             let first = *settings.get_or_insert(own);
             if own != first {
                 return Err(format!(
@@ -772,6 +779,8 @@ mod tests {
             seed: 101,
             spontaneous_rate: 0.0,
             say_urge: 10.0,
+            first: 3_000,
+            new: 1_000,
             concepts: 12,
             heard_words: 4,
             probe_count: 80,
@@ -828,20 +837,25 @@ mod tests {
     #[test]
     fn merge_refuses_shards_with_different_settings() {
         let dir = std::env::temp_dir().join(format!("e2-merge-{}", std::process::id()));
-        let row = |seed: u64, rate: &str| {
-            format!("{CSV_HEADER}\n{seed},{rate},10,12,4,80,0,1,1,1,0,1,0,1,0,6,6,95,95,1,1,1\n")
+        let row = |seed: u64, rate: &str, first: usize| {
+            format!(
+                "{CSV_HEADER}\n{seed},{rate},10,12,4,80,0,1,1,1,0,1,0,1,0,6,6,95,95,1,1,1,{first},1000\n"
+            )
         };
         let write = |n: u32, text: String| {
             let shard = dir.join(format!("shard-{n}"));
             fs::create_dir_all(&shard).unwrap();
             fs::write(shard.join("e2.csv"), text).unwrap();
         };
-        write(0, row(101, "0"));
-        write(1, row(102, "0"));
+        write(0, row(101, "0", 3000));
+        write(1, row(102, "0", 3000));
         let same = load_merged_shards(&dir, &[101, 102]);
-        write(1, row(102, "0.5"));
+        write(1, row(102, "0.5", 3000));
         let mixed = load_merged_shards(&dir, &[101, 102]);
+        write(1, row(102, "0", 500));
+        let phases = load_merged_shards(&dir, &[101, 102]);
         fs::remove_dir_all(&dir).unwrap();
+        assert!(phases.unwrap_err().contains("differ"));
         assert_eq!(same.unwrap().len(), 2);
         assert!(mixed.unwrap_err().contains("differ"));
     }

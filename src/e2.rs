@@ -827,6 +827,9 @@ pub struct SeedRow {
     pub seed: u64,
     pub spontaneous_rate: f64,
     pub say_urge: f64,
+    /// World 1 and World 2 lengths in steps, so shards of different lives never pool.
+    pub first: usize,
+    pub new: usize,
     pub concepts: usize,
     pub heard_words: usize,
     pub probe_count: usize,
@@ -1037,6 +1040,8 @@ pub fn inspect_with_translators(
         seed,
         spontaneous_rate: life.e2.spontaneous_rate,
         say_urge: life.e2.say_urge,
+        first: life.first,
+        new: life.new,
         concepts: g_end.concepts().list().len(),
         heard_words: g_end.words().heard_order().len(),
         probe_count,
