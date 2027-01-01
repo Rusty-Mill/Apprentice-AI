@@ -1147,12 +1147,18 @@ impl From<E2Config> for e2::Settings {
 /// Complete perceptual, verbal, orienting, map-imagery, and E2 speech settings for [`TalkSession`] (`D275`, `D287`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TalkSettings {
+    pub e4: E4Config,
     pub concepts: concepts::Settings,
     pub words: words::Settings,
     pub gaze: gaze::Settings,
     pub e1: e1::Settings,
     pub e3: e3::Settings,
     pub e2: e2::Settings,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct E4Config {
+    pub enabled: bool,
 }
 
 impl TalkSettings {
@@ -1163,6 +1169,7 @@ impl TalkSettings {
         e1: e1::Settings::PINNED,
         e3: e3::Settings::PINNED,
         e2: e2::Settings::OFF,
+        e4: E4Config { enabled: false },
     };
 }
 
@@ -1227,6 +1234,8 @@ pub enum TranscriptRecord {
         e3: E3Config,
         #[serde(default)]
         e2: E2Config,
+        #[serde(default)]
+        e4: E4Config,
     },
     /// Outside-input `:say` prompt triggering a 1-step E2 `Action::Say(Word)` turn (`D280`, `D287`, `Q90`).
     Prompt {
@@ -1289,13 +1298,13 @@ pub enum TranscriptRecord {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct CareBody {
-    discomfort: f64,
+pub(crate) struct CareBody {
+    pub(crate) discomfort: f64,
     distress: f64,
 }
 
 impl CareBody {
-    fn feel(&mut self, event: Event, unanswered_cry: bool) {
+    pub(crate) fn feel(&mut self, event: Event, unanswered_cry: bool) {
         self.discomfort *= DISCOMFORT_KEEP;
         self.distress *= DISTRESS_KEEP;
         self.discomfort += match event {
@@ -1310,7 +1319,7 @@ impl CareBody {
         self.distress = self.distress.min(1.0);
     }
 
-    fn needs(&self, energy: u32) -> Needs {
+    pub(crate) fn needs(&self, energy: u32) -> Needs {
         Needs {
             hunger: hunger(energy),
             discomfort: self.discomfort,
@@ -1364,6 +1373,7 @@ impl TalkSession {
                 e1: e1::Settings::PINNED,
                 e3: e3::Settings::PINNED,
                 e2: e2::Settings::OFF,
+                e4: E4Config { enabled: false },
             },
         )
     }
@@ -1381,7 +1391,11 @@ impl TalkSession {
         let learner = dials
             .setting(Setting::default())
             .mind(seed)
-            .routed(companion_table());
+            .routed(if settings.e4.enabled {
+                crate::routing::Table::conversing()
+            } else {
+                companion_table()
+            });
         let e3_life = e3::Life {
             concepts: settings.concepts,
             words: settings.words,
@@ -1416,6 +1430,7 @@ impl TalkSession {
             e1: settings.e1.into(),
             e3: settings.e3.into(),
             e2: settings.e2.into(),
+            e4: settings.e4,
         };
         Ok(Self {
             seed,
@@ -1850,7 +1865,8 @@ impl TalkSession {
     /// Exact IEEE-754 bit-for-bit mind state equivalence check (`Q90`, `D259`, `D275`).
     pub fn matches_mind_bits(&self, other: &Self) -> bool {
         let goal_bits = |g: Option<(Word, f64)>| g.map(|(w, tr)| (w, tr.to_bits()));
-        if self.seed != other.seed
+        if !self.learner().tasks.same_bits(&other.learner().tasks)
+            || self.seed != other.seed
             || self.world_seed != other.world_seed
             || self.step != other.step
             || self.dials != other.dials
@@ -1927,6 +1943,7 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
         e1,
         e3,
         e2,
+        e4,
     }) = records.first().cloned()
     else {
         return Err(TalkError::Transcript(
@@ -1988,6 +2005,7 @@ pub fn replay_transcript_str(text: &str) -> Result<TalkSession, TalkError> {
             e1: e1.into(),
             e3: e3.into(),
             e2: e2.into(),
+            e4,
         },
     )?;
 
@@ -2877,6 +2895,60 @@ That is a wall.
             jsonl.push('\n');
         }
         let replayed = replay_transcript_str(&jsonl).unwrap();
+        assert!(session.matches_mind_bits(&replayed));
+    }
+
+    #[test]
+    fn t8_task_remedies_replay_without_translator() {
+        let mut session = TalkSession::with_full_settings(
+            101,
+            101,
+            Config::default(),
+            Dials::default(),
+            TalkSettings {
+                e4: E4Config { enabled: true },
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let translator = LexicalTranslator::new();
+        let mut table = WordTable::new();
+        let mut teacher = ScriptedPerson::new(101, gaze::Settings::PINNED.uniform_rate);
+        for _ in 0..400 {
+            let line = teacher
+                .decide_speech(&session.sim().observe().view)
+                .map_or(":step", |(cat, _)| CATEGORY_TOKENS[cat]);
+            session
+                .step_with(&mut LivePerson::new(
+                    line.as_bytes(),
+                    &translator,
+                    &mut table,
+                ))
+                .unwrap();
+        }
+        let script = ":here food\n:feed\n:here wall\n:soothe\n";
+        let script = format!("{}:quit\n", script.repeat(5));
+        let mut person = LivePerson::new(script.as_bytes(), &translator, &mut table);
+        session.run_steps(&mut person, 21).unwrap();
+        assert_ne!(
+            session.learner().tasks.gain(),
+            crate::e4::State::default().gain()
+        );
+        assert_eq!(
+            session
+                .records()
+                .iter()
+                .filter(|r| matches!(r, TranscriptRecord::Remedy { .. }))
+                .count(),
+            10
+        );
+        let log = session
+            .records()
+            .iter()
+            .map(|r| serde_json::to_string(r).unwrap())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let replayed = replay_transcript_str(&log).unwrap();
         assert!(session.matches_mind_bits(&replayed));
     }
 }

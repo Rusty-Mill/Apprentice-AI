@@ -93,11 +93,12 @@ pub enum Route {
     ConceptToPlan,
     /// Route 30: grounded foveal concept-word readout, to speech production (E2, D280, D287).
     ConceptToSpeech,
+    RewardToLanguage,
 }
 
 impl Route {
     /// Every route, in docs/routing order.
-    pub const ALL: [Route; 30] = [
+    pub const ALL: [Route; 31] = [
         Route::View,
         Route::ForecastToVolatility,
         Route::Hunger,
@@ -128,6 +129,7 @@ impl Route {
         Route::MapToConcepts,
         Route::ConceptToPlan,
         Route::ConceptToSpeech,
+        Route::RewardToLanguage,
     ];
 
     /// The routes of today's brain (docs/routing § Today's routes): 25 routes.
@@ -226,6 +228,7 @@ impl Route {
             Route::ConceptToOrient => (Language, Motor),
             Route::MapToConcepts => (Hippocampus, Language),
             Route::ConceptToPlan => (Language, Motor),
+            Route::RewardToLanguage => (Prefrontal, Language),
             Route::ConceptToSpeech => (Language, Motor),
         }
     }
@@ -263,6 +266,13 @@ const TODAY_MASK: u32 = mask_of(&Route::TODAY);
 const LEGACY_MENTOR_MASK: u32 = mask_of(&Route::LEGACY_MENTOR);
 
 impl Table {
+    pub const fn tasks() -> Self {
+        Self::today().with(Route::RewardToLanguage)
+    }
+    pub const fn conversing() -> Self {
+        Self::speaking().with(Route::RewardToLanguage)
+    }
+
     /// Every route of today's apprentice (25 routes, grounded language and
     /// map imagery on, legacy cell-kind mentor routes 6–9 off, D278), every
     /// region awake: behaves exactly as no table.
@@ -298,7 +308,7 @@ impl Table {
     }
 
     /// The same table with `route`.
-    pub fn with(self, route: Route) -> Self {
+    pub const fn with(self, route: Route) -> Self {
         Self {
             routes: self.routes | route.bit(),
             ..self
@@ -376,7 +386,7 @@ mod tests {
             assert_eq!(m & r.bit(), 0, "{r:?}");
             m | r.bit()
         });
-        assert_eq!(all.count_ones(), 30);
+        assert_eq!(all.count_ones(), 31);
         assert!(!Table::today().carries(Route::ConceptToSpeech));
         assert!(!Table::legacy_mentor().carries(Route::ConceptToSpeech));
         assert!(Table::speaking().carries(Route::ConceptToSpeech));

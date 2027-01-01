@@ -160,8 +160,16 @@ pub fn foveated_belief_input(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum QueuedSpeech {
-    ByTarget { target: Target, word: Word },
-    ByPos { at: Pos, word: Word },
+    ByTarget {
+        target: Target,
+        word: Word,
+        voice: u8,
+    },
+    ByPos {
+        at: Pos,
+        word: Word,
+        voice: u8,
+    },
 }
 
 /// Off-by-default concept- and map-grounded companion mind (`D262`, `D265`).
@@ -295,6 +303,7 @@ impl E3Mind {
     pub fn hear_target(&mut self, target: Target, said: Said) {
         self.queued.push(QueuedSpeech::ByTarget {
             target,
+            voice: said.voice.0,
             word: said.word,
         });
     }
@@ -452,14 +461,16 @@ impl Agent for E3Mind {
                 QueuedSpeech::ByTarget {
                     target: Target::Here,
                     word,
-                } => query_word = Some(word),
+                    voice,
+                } => query_word = Some((word, voice)),
                 QueuedSpeech::ByTarget {
                     target: Target::Gaze | Target::Offset { .. },
                     word,
+                    ..
                 } => teaching_words.push(word),
-                QueuedSpeech::ByPos { at, word } => {
+                QueuedSpeech::ByPos { at, word, voice } => {
                     if at == obs.offset {
-                        query_word = Some(word);
+                        query_word = Some((word, voice));
                     } else {
                         teaching_words.push(word);
                     }
@@ -467,14 +478,44 @@ impl Agent for E3Mind {
             }
         }
 
-        if let Some(word) = query_word {
+        if let Some((word, voice)) = query_word {
+            if self
+                .learner
+                .carries(crate::routing::Route::RewardToLanguage)
+            {
+                self.learner.tasks.voice = voice;
+            }
             self.active_goal = Some((word, 1.0));
         }
 
         // Read map + sight comprehension and any prompted E2 speaking turn BEFORE
         // any concept/word update so prompts/queries never self-teach (`D261`, `D265`, `D287`).
         if let Some((word, trace)) = self.active_goal {
-            self.apply_goal_pull(obs, word, trace);
+            if self
+                .learner
+                .carries(crate::routing::Route::RewardToLanguage)
+            {
+                let model = self.learner.model();
+                let b = crate::e4::Projection {
+                    net: &self.net,
+                    concepts: &self.concepts,
+                    words: &self.words,
+                    model,
+                    view: true,
+                    forecast: true,
+                }
+                .bonuses(
+                    obs,
+                    &model.known_beliefs(),
+                    word,
+                    self.learner.tasks.gain() * trace,
+                );
+                if let Some(b) = b {
+                    self.learner.set_map_bonus(b);
+                }
+            } else {
+                self.apply_goal_pull(obs, word, trace);
+            }
         }
         let prompted = std::mem::replace(&mut self.prompted_say, false);
         let speak = prompted
@@ -547,11 +588,19 @@ impl Agent for E3Mind {
 
     fn tended(&mut self) {
         self.learner.tended();
+        if self.learner.carries(crate::routing::Route::Tended)
+            && self
+                .learner
+                .carries(crate::routing::Route::RewardToLanguage)
+        {
+            self.active_goal = None;
+        }
     }
 
     fn hear(&mut self, at: Pos, said: Said) {
         self.queued.push(QueuedSpeech::ByPos {
             at,
+            voice: said.voice.0,
             word: said.word,
         });
     }
