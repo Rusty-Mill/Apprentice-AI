@@ -1,4 +1,4 @@
-//! Card #444 judging (docs/curiosity § Judging): progress curiosity C
+//! Card #444 / #1998 judging (docs/curiosity § Judging): progress curiosity C
 //! against the same mind without it R, paired per seed, on a fresh block.
 //!
 //! Per seed: (1) the changing-world lives of docs/changing-world (20,000 bush
@@ -24,9 +24,10 @@ usage: curiosity_judge --range LIST [--weight W] [--block B] [--window N] [--che
        curiosity_judge --merge DIR [--expect FROM-TO]
 
 Lives each seed with R (no curiosity) and C (progress curiosity, default
-settings unless overridden on spent tuning seeds) and writes DIR/curiosity.csv
-(default DIR: runs/curiosity). Historical block 5901-6100 is SPENT (D230) and
-locked fail-closed against live reruns (D14, D283); --merge reads every
+settings unless overridden on spent tuning seeds; defaults to Curiosity::TUNED
+on allocated block 7901-8100, D285) and writes DIR/curiosity.csv (default DIR:
+runs/curiosity). Historical block 5901-6100 is SPENT (D230) and locked
+fail-closed against live reruns (D14, D283); --merge reads every
 DIR/*/curiosity.csv and prints a reading only on an active allocated block.";
 
 type Error = Box<dyn std::error::Error>;
@@ -36,8 +37,8 @@ type Error = Box<dyn std::error::Error>;
 const SPENT_BLOCKS: &[(std::ops::RangeInclusive<u64>, &str)] =
     &[(5901..=6100, "D228, D230, run 51513717479")];
 
-/// Active allocated 200-seed judging blocks, each locked to its candidate settings.
-const BLOCKS: &[(std::ops::RangeInclusive<u64>, Curiosity)] = &[];
+/// Active allocated 200-seed judging blocks, each locked to its candidate settings (D285).
+const BLOCKS: &[(std::ops::RangeInclusive<u64>, Curiosity)] = &[(7901..=8100, Curiosity::TUNED)];
 const WARMUP: usize = 20_000;
 const AFTER: usize = 10_000;
 const WINDOW: usize = 2_000;
@@ -236,11 +237,17 @@ fn merged(dir: &Path, expect: Option<(u64, u64)>) -> Result<Vec<(u64, [Values; 2
         }
     }
     files.sort();
+    if files.is_empty() {
+        return Err(format!("no shard curiosity.csv files found under {dir:?}").into());
+    }
     let mut rows = vec![];
     for f in &files {
         rows.extend(parse(&fs::read_to_string(f)?)?);
     }
     rows.sort_by_key(|r| r.0);
+    if rows.windows(2).any(|w| w[0].0 == w[1].0) {
+        return Err("duplicate seed across shards".into());
+    }
     if rows
         .iter()
         .any(|r| r.1.iter().flatten().any(|x| x.is_nan()))
@@ -333,7 +340,11 @@ fn reading(all: Verdict) -> &'static str {
     }
 }
 
-fn check_live_seeds(seeds: &[u64], cfg: &Curiosity) -> Result<(), String> {
+fn resolve_live_seeds(
+    seeds: &[u64],
+    cfg: &mut Curiosity,
+    saw_override: bool,
+) -> Result<(), String> {
     if let Some((r, why)) = SPENT_BLOCKS
         .iter()
         .find(|(r, _)| seeds.iter().any(|s| r.contains(s)))
@@ -342,13 +353,21 @@ fn check_live_seeds(seeds: &[u64], cfg: &Curiosity) -> Result<(), String> {
             "judging block {r:?} is already spent ({why}); fix-forward runs require a newly allocated fresh block (D13, D14, D283)"
         ));
     }
-    if let Some((r, expected)) = BLOCKS
+    if let Some((r, pinned)) = BLOCKS
         .iter()
-        .find(|(r, expected)| seeds.iter().any(|s| r.contains(s)) && cfg != expected)
+        .find(|(r, _)| seeds.iter().any(|s| r.contains(s)))
     {
-        return Err(format!(
-            "judging block {r:?} runs only its pinned Curiosity settings {expected:?}"
-        ));
+        if !seeds.iter().all(|s| r.contains(s)) {
+            return Err(format!(
+                "seed range straddles allocated judging block {r:?} (D225, D285)"
+            ));
+        }
+        if saw_override {
+            return Err(format!(
+                "judging block {r:?} runs only its pinned Curiosity::TUNED {pinned:?} with no overrides (D13, D225, D285)"
+            ));
+        }
+        *cfg = *pinned;
     }
     Ok(())
 }
@@ -356,7 +375,7 @@ fn check_live_seeds(seeds: &[u64], cfg: &Curiosity) -> Result<(), String> {
 fn report(rows: &[(u64, [Values; 2])]) -> Result<(), Error> {
     let judged = BLOCKS
         .iter()
-        .any(|(r, _)| rows.iter().map(|row| row.0).eq(r.clone()));
+        .any(|(r, _)| rows.len() == 200 && rows.iter().map(|row| row.0).eq(r.clone()));
     println!(
         "curiosity: C vs R, paired, seeds {}..{} ({})",
         rows[0].0,
@@ -397,16 +416,32 @@ fn parse_cli(args: &[String]) -> Result<CliArgs, Error> {
     let (mut range, mut merge, mut expect) = (None, None, None);
     let mut cfg = Curiosity::default();
     let mut out = PathBuf::from("runs/curiosity");
+    let mut saw_override = false;
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let value = it.next().ok_or(format!("{flag} needs a value"))?;
         match flag.as_str() {
             "--range" => range = Some(seed_list(value)?),
-            "--weight" => cfg.weight = value.parse()?,
-            "--block" => cfg.block = value.parse()?,
-            "--window" => cfg.rule.window = value.parse()?,
-            "--check" => cfg.rule.check = value.parse()?,
-            "--hunger-power" => cfg.hunger_power = value.parse()?,
+            "--weight" => {
+                cfg.weight = value.parse()?;
+                saw_override = true;
+            }
+            "--block" => {
+                cfg.block = value.parse()?;
+                saw_override = true;
+            }
+            "--window" => {
+                cfg.rule.window = value.parse()?;
+                saw_override = true;
+            }
+            "--check" => {
+                cfg.rule.check = value.parse()?;
+                saw_override = true;
+            }
+            "--hunger-power" => {
+                cfg.hunger_power = value.parse()?;
+                saw_override = true;
+            }
             "--out" => out = PathBuf::from(value),
             "--merge" => merge = Some(PathBuf::from(value)),
             "--expect" => {
@@ -416,12 +451,15 @@ fn parse_cli(args: &[String]) -> Result<CliArgs, Error> {
             _ => return Err(format!("unknown flag: {flag}").into()),
         }
     }
-    apprentice::curiosity::Progression::new(cfg)?;
+    if merge.is_some() && (range.is_some() || saw_override) {
+        return Err("--merge accepts only --expect FROM-TO".into());
+    }
     if let Some(ref seeds) = range
         && merge.is_none()
     {
-        check_live_seeds(seeds, &cfg)?;
+        resolve_live_seeds(seeds, &mut cfg, saw_override)?;
     }
+    apprentice::curiosity::Progression::new(cfg)?;
     Ok(CliArgs {
         range,
         merge,
@@ -521,7 +559,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_exact_block_gets_a_reading_and_spent_block_fails_closed() {
+    fn allocated_7901_8100_defaults_to_tuned_and_refuses_overrides_while_spent_fails_closed() {
         assert!(reading(Verdict::Met).contains("flip may be offered"));
         assert!(reading(Verdict::Missed).contains("fix"));
         assert_eq!(worst(Verdict::Met, Verdict::Unclear), Verdict::Unclear);
@@ -530,6 +568,12 @@ mod tests {
             parse_cli(&a(&["--range", "5901-5925"])).is_err(),
             "spent 5901..=6100 must refuse live reruns"
         );
+        let alloc = parse_cli(&a(&["--range", "7901-7925"])).unwrap();
+        assert_eq!(alloc.cfg, Curiosity::TUNED);
+        assert!(parse_cli(&a(&["--range", "7900-7924"])).is_err());
+        assert!(parse_cli(&a(&["--range", "7901-7925", "--weight", "5.0"])).is_err());
+        assert!(parse_cli(&a(&["--range", "7901-7925", "--hunger-power", "1"])).is_err());
+
         let cli = parse_cli(&a(&[
             "--range",
             "101-110",
