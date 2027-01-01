@@ -1,6 +1,6 @@
-# E2 apprentice speech production & outbound LLM-swap mark (card #1737, D129, D145–D148, D239, D249, D253, D256, D278–D280, D287)
+# E2 apprentice speech production & outbound LLM-swap mark (card #1737, D129, D145–D148, D239, D249, D253, D256, D278–D280, D287, D288)
 
-Status: **`D4` lifted for `#1737` and `#1739` (`D279` `[stated]`); built off by default (`src/e2.rs`, `src/bin/e2.rs`, `D280`, `D287`), `D103` 200-seed marks & `101–110` tuning rule pinned before any run (`D13`), `BLOCKS = &[]` (zero fresh seeds allocated or spent)**. Builds directly on the Milestone `MC` grounded defaults (`D278`: `GroundedSettings::PINNED` and routes `25..=29` on by default in `Apprentice`, `life::Setting::default()`, and `Table::today()`, with `#1187` `Concepts` `cap = 80`, `#1191` `Words` `c2w` column-sum contrast `1.0`, `#1193` shared-attention `gaze`, `#1735` `Person` + stateless frozen-LLM `Translator`, `#1736` E1 sight comprehension, and `#1738` E3 remembered-map navigation all judged `met` on 200 fresh seeds each). Card `#1740` (rung-4 never-seen-world transfer) remains gated behind Milestone `M5` (`#1139`, `D150`, `D238`), and `src/caregiver.rs` remains strictly needs-only (`D44`).
+Status: **`D4` lifted for `#1737` and `#1739` (`D279` `[stated]`); built off by default (`src/e2.rs`, `src/bin/e2.rs`, `D280`, `D287`), `D103` 200-seed marks & `101–110` tuning rule pinned before any run (`D13`), fresh block `8101–8300` allocated to `e2::Life::PINNED` (`D288`, NOT yet spent until its single label-gated judge run starts, `D14`)**. Builds directly on the Milestone `MC` grounded defaults (`D278`: `GroundedSettings::PINNED` and routes `25..=29` on by default in `Apprentice`, `life::Setting::default()`, and `Table::today()`, with `#1187` `Concepts` `cap = 80`, `#1191` `Words` `c2w` column-sum contrast `1.0`, `#1193` shared-attention `gaze`, `#1735` `Person` + stateless frozen-LLM `Translator`, `#1736` E1 sight comprehension, and `#1738` E3 remembered-map navigation all judged `met` on 200 fresh seeds each). Card `#1740` (rung-4 never-seen-world transfer) remains gated behind Milestone `M5` (`#1139`, `D150`, `D238`), and `src/caregiver.rs` remains strictly needs-only (`D44`).
 
 ## Why
 
@@ -68,7 +68,7 @@ Two-world bush life (`life::bushes()`, `first = 3_000` on `seed`, `new = 1_000` 
    - `M5a`: `sleeps_e2 - sleeps_default` `Interval::mean(&sleep_diffs).at_most(0.50)`.
    - `M5b`: deterministic `200/200` `D30` default-off bit-identity (E2-configured `Apprentice` behind `Table::today()`, even with `prompt_say()`, emits `0` `Action::Say` actions and matches `Setting::default().mind(seed)` bit-for-bit; all 7 `tests/golden.rs` hashes unchanged).
 
-**Strict `(a)->(d)` `D103` reading precedence** (printed only on an active allocated 200-seed judging block; `BLOCKS = &[]` until Nano allocates a fresh `8101+` block, `D14`): `(a)` `M4` or `M5b` `Missed` -> `Missed` (stop); `(b)` any of `M1, M2, M3, M5a` `Missed` -> `Missed` (fix forward, `D151`, stays off); `(c)` none `Missed` and any `Unclear` -> `Unclear` (stays off); `(d)` all `Met` -> `Met` (stays off until its own `D1` flip PR with Nano's OK).
+**Strict `(a)->(d)` `D103` reading precedence** (printed only on the active allocated 200-seed judging block `8101..=8300` locked to `e2::Life::PINNED`, `D14`, `D288`): `(a)` `M4` or `M5b` `Missed` -> `Missed` (stop); `(b)` any of `M1, M2, M3, M5a` `Missed` -> `Missed` (fix forward, `D151`, stays off); `(c)` none `Missed` and any `Unclear` -> `Unclear` (stays off); `(d)` all `Met` -> `Met` (stays off until its own `D1` flip PR with Nano's OK).
 
 ## Pre-registered spent `101–110` tuning specification (`D287`)
 
@@ -86,7 +86,7 @@ Two-world bush life (`life::bushes()`, `first = 3_000` on `seed`, `new = 1_000` 
 | `0.02` | `78.6` | `1.000` (`1.000` / `1.000`) | `+0.750` | `1.000` (`0.252`, `10/10`) | `+0.675` | `10/10` | `+0.50` (`10/10`) | `0.675` |
 | `0.05` | `201.2` | `1.000` (`1.000` / `1.000`) | `+0.800` | `1.000` (`0.244`, `10/10`) | `+0.750` | `10/10` | `+3.00` (`10/10`) | `0.750` |
 
-Frozen candidate (`e2::Settings::PINNED` / `e2::Life::PINNED`): **`spontaneous_rate = 0.00, say_urge = 10.0`** (ties within `1e-9` broken toward smaller `spontaneous_rate`; `BLOCKS = &[]` until Nano allocates a fresh `8101+` judging block, `D14`).
+Frozen candidate (`e2::Settings::PINNED` / `e2::Life::PINNED`): **`spontaneous_rate = 0.00, say_urge = 10.0`** (ties within `1e-9` broken toward smaller `spontaneous_rate`; locked to allocated fresh block `8101..=8300` in `src/bin/e2.rs`, NOT yet spent, `D14`, `D288`).
 
 Full `e2 --from 101 --seeds 10` output for frozen `e2::Life::PINNED` (`spontaneous_rate = 0.00`):
 
