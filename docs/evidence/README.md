@@ -242,3 +242,40 @@ Disclosed candidates evaluated on spent tuning seeds `101–110` (`D278` `main` 
 
 **Shared-trajectory mathematical coupling (`Q93`, `D13`, `D200`)**:
 In `src/bin/unlearn.rs`, `live(3_000)` (`M1`) and `burst(60)` (`M2`, re-pinned from `30` to `60` barren steps in `D207`) execute the **exact same bit-for-bit trajectory** (`Sim(bushes, seed)` for `3,000` steps followed by `Sim(barren, seed + 5_000)`) over barren steps `t = 1..=60`. Because `OFF` on `D278` `main` unlearns `3k` in mean `43.6` steps (`1.25 * 43.6 = 54.5 < 60` steps), any learner that keeps `belief(60) >= 0.50` to resist `D207`'s 60-step burst *mathematically must* have `unlearned > 60` (`>= +38%` vs `43.6s`). `Surprise::DUAL` clears `M2`, `M3`, and `M4` simultaneously and unlearns `19` steps after the 60-step burst ends (`79.1s` at `3k`, `93.9s` at `9k`). Per `D13` and `D69`, `D199`/`D207` stay completely unrecast and reserved block **`4901–5100` stays unspent** (`D200`) pending Nano's answer to `Q93`.
+
+### Pre-run Mark 1 post-burst re-pin & `4901–5100` `D103` judging specification (`D286`, `Q93`)
+
+Answering `Q93` before any judged run has executed on reserved block `4901–5100` (`D13`, `D69`, `D200`, `D207` precedent): because `OFF` (`PatternNet::surprise = None`) has no `60`-step noise-burst resistance (unlearning from barren step `t = 0`), whereas `ON` (`Surprise::DUAL = { lo: 0.002, tau: 3.0, ease: 2.4, slow_tau: 20.0, power: 4 }`, `D282`) holds belief across `D207`'s `BURST_LEN = 60`-step noise burst (`M2`) on the exact same trajectory and unlearns *after* step `60`, Nano re-pinned Mark 1 to **post-burst unlearn steps** (`D286`).
+
+Candidate (`ON`) vs baseline (`OFF`), paired seed by seed across `4901–5100` (`200` seeds, **NOT yet spent** until Nano attaches `judge` to its run-only judge PR, `D14`, `D200`):
+
+1. **`M1` (`worst(M1_3k, M1_9k)`) — Post-burst unlearn steps (`<= +25%`, `D286`)**:
+   - At both `3,000` and `9,000` bush-upbringing steps (`1,000` raised reported only; `AFTER = 4_000`, `NEVER = 4_001`, `BURST_LEN = 60`), pair seeds where **both arms held the regrowth belief entering the barren world (`off.before > 0.5 && on.before > 0.5`)**, guarded by `paired_believed >= 2` and `believed_on * 10 >= believed_off * 9` (else `Missed`).
+   - Compare `off_steps = unlearned_off.unwrap_or(4_001) as f64` (`1..=4001`) against `on_post_burst = unlearned_on.unwrap_or(4_001).saturating_sub(60) as f64` (`0..=3941`) via `Interval::change(&off_steps, &on_post_burst).at_most(0.25)` (`<= +25%`, `ln((on_post_burst + 1) / (off_steps + 1))` per `D12`), reporting `believed_off`, `believed_on`, `paired_believed`, all-seed paired ratio, raw `on_post_burst - off_steps`, and raw total `unlearned_on` vs `unlearned_off`.
+2. **`M2` — `60`-step noise-burst belief damage (`< 0%`, `D199`, `D207`)**:
+   - After `3,000` bush-upbringing steps and `60` barren steps, clamp non-negative damage `dmg = (before - ended).max(0.0)` across all `200` paired seeds (`iv = Interval::change(&dmg_off, &dmg_on)?`), with strict `< 0` 3-way rule (`iv.hi < 0.0 => Met`, `iv.lo >= 0.0 => Missed`, else `Unclear`) and raw `Interval::mean`.
+3. **`M3` — New-bush-world sleeps (`<= +10%`, `D24`, `D199`)**:
+   - `life::lives` new-bush-world `sleeps` `Interval::change(&slp_off, &slp_on).at_most(0.10)` (`bush_meals` and `barren_sleeps` reported alongside).
+4. **`M4` — Home-test hard limit (`raw upper 90% <= +0.25`, `D15`, `D69`)**:
+   - `life::lives` `home_wrong@100` raw paired `on - off` `Interval::mean(&home_diff).at_most(0.25)` (`home_wrong@300` reported alongside).
+
+**Strict `(a)->(d)` `D103` reading** (printed only on `4901..=5100`): `(a)` `M4 == Missed` -> `Missed` (`D15` limit); `(b)` any of `M1, M2, M3 == Missed` (or belief-formation guard failed) -> `Missed` (stays off, fix forward per `D151`); `(c)` none `Missed` and any `Unclear` -> `Unclear` (stays off); `(d)` all 4 `Met` -> `Met` (stays off until its own `D1` flip PR with Nano's OK).
+
+Disclosed spent `101–110` verification under `D286` (`unlearn --judge --from 101 --seeds 10`; spent tuning seeds only, no verdict, reserved `4901–5100` unspent):
+
+```text
+unlearn judge (D286): Surprise::DUAL vs OFF, paired, seeds 101..110 (10)
+1. M1 post-burst unlearn steps (t_on.saturating_sub(60) vs t_off, <= +25%, D286):
+  M1_3k (3,000 raised) post-burst steps <= +25%: -90.3% [-96.6%, -72.2%], raw -44.88 [-66.70, -23.05] -> met  (believed off 8/10, on 10/10, paired 8/10; means off 54.2s, on post-burst 9.4s [total 59.5s]; all-seed -86.5%)
+  M1_9k (9,000 raised) post-burst steps <= +25%: -89.4% [-95.3%, -76.1%], raw -41.90 [-60.68, -23.12] -> met  (believed off 10/10, on 10/10, paired 10/10; means off 56.1s, on post-burst 14.2s [total 67.1s]; all-seed -89.4%)
+  M1 combined (worst of 3k, 9k): met
+2. M2 60-step noise-burst belief damage (< 0%, D207): -2.4% [-19.2%, +17.9%], raw -0.03 [-0.30, +0.24] -> unclear  (mean damage off 0.429 -> on 0.404)
+3. M3 new-bush-world sleeps (<= +10%, D24): -18.9% [-35.8%, +2.6%], raw -1.40 [-3.15, +0.35] -> met  (mean off 6.30 -> on 4.90)
+4. M4 home-test wrong@100 raw ON - OFF (upper 90% <= +0.25, D15): +0.100 [-0.417, +0.617] -> unclear  (mean off 0.500 -> on 0.600)
+Reported only (reference, never a gate):
+  1,000 raised believed: off 0/10, on 0/10
+  new-bush-world meals:  +1.2% [-0.3%, +2.8%], raw +3.60 [-0.75, +7.95]
+  new-barren sleeps:     -17.4% [-33.4%, +2.3%], raw -1.50 [-2.94, -0.06]
+  home-test wrong@300:   raw -0.400 [-0.959, +0.159]
+Not an active allocated 200-seed judging block (reserved: 4901..=5100): no reading
+```

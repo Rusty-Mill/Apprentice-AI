@@ -37,6 +37,8 @@ const ALL_SCRIPTS: &[&str] = &[
     "gate-tuned-report.sh",
     "curiosity-tuned-run.sh",
     "curiosity-tuned-report.sh",
+    "unlearn-dual-run.sh",
+    "unlearn-dual-report.sh",
 ];
 
 /// A directory this call alone creates (`create_dir` fails if the name is
@@ -221,6 +223,13 @@ fn held_walls_traced_and_concepts_scripts_reach_their_binaries_once_a_block_is_s
         let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "7901")]);
         assert!(
             calls.starts_with("build --release --locked --bin curiosity_judge"),
+            "{script}: {calls}"
+        );
+    }
+    for script in ["unlearn-dual-run.sh", "unlearn-dual-report.sh"] {
+        let (_, calls, _) = run(script, &[("SHARD", "1"), ("BLOCK", "4901")]);
+        assert!(
+            calls.starts_with("build --release --locked --bin unlearn"),
             "{script}: {calls}"
         );
     }
